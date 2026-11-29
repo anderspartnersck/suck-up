@@ -3022,7 +3022,9 @@ function drawBoot(){
   }
   // Ol' Scraps naps through it all (canon: the one creature who is not afraid) — floating Zs
   var sw=Math.min(W*0.12,150), sx=W*0.66, sy=H*0.71, sf=Math.floor(bootT*2.2)%4, sa=clamp(bootT-0.4,0,1);
-  if(!drawImg('scraps'+sf, sx, sy, sw, 0, sa)){ ctx.globalAlpha=sa; ctx.fillStyle='#caa46a'; ctx.beginPath(); ctx.ellipse(sx,sy,sw*0.4,sw*0.2,0,0,6.28); ctx.fill(); ctx.globalAlpha=1; }
+  // (1128 Joe: Scraps must never show as a brown oval) no stand-in shape: use any loaded nap frame, else draw nothing (and no Zs) until he loads
+  var _sk=null; for(var _i=0;_i<4;_i++){ var _k='scraps'+((sf+_i)%4); if(IMG[_k]&&IMG[_k].complete&&IMG[_k].naturalWidth){ _sk=_k; break; } }
+  if(_sk) drawImg(_sk, sx, sy, sw, 0, sa); else sa=0;
   ctx.textAlign='left';
   for(var z=0;z<3;z++){ var zt=(bootT*0.7+z*0.55)%1.6; ctx.globalAlpha=clamp(1-zt/1.6,0,0.8)*sa; ctx.fillStyle='#bdf2cf'; ctx.font='800 '+(13+z*6)+'px system-ui'; ctx.fillText('z', sx+sw*0.28+z*9, sy-sw*0.25-zt*44); }
   ctx.globalAlpha=1; ctx.textAlign='center';
