@@ -569,7 +569,15 @@ var CRAB_LOOT=[['crab',200,0.85],['crab_b',200,0.8],['old_bay',150,0.55],['malle
 /* ---------- state ---------- */
 var state='boot', bootT=0, clock=0, t=0, shake=0, msg='', msgColor='#fff', msgT=0;
 var mode='campaign', stress=false, fps=60, fpsAcc=0, fpsN=0;
-var DEV=/[?&]dev\b/.test(location.search);                 // dev/tuning keys hidden from the cab; ?dev in the URL re-enables them
+// (1130 harden) LOCAL = this page is running from the checkout, a localhost/LAN server or the desktop app (ckgame://).
+// The dev / test hooks below (?dev, ?selftest, the ?soak hook) only switch on there, so the public Pages site cannot be
+// put into a tuning / self-test state by a shared link. A player never sees a difference: none of them is a player mode.
+var LOCAL=(function(){ try{ var p=location.protocol, h=(location.hostname||'').toLowerCase();
+  return p==='file:' || p==='ckgame:' || h==='' || h==='localhost' || h==='127.0.0.1' || h==='[::1]' || h==='::1' || /\.local$/.test(h)
+    || /^(10\.\d+|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.\d+\.\d+$/.test(h);   // h: a phone on the home LAN (full dotted-quad only)
+  }catch(e){ return false; } })();
+var DEV=LOCAL && /[?&]dev\b/.test(location.search);                 // dev/tuning keys hidden from the cab; ?dev in the URL re-enables them
+if(!LOCAL) COWSALL=false;   // (PC 1130-161c) ?cowsall is read further up, before LOCAL exists: on the public host it is dropped here, like ?dev (Joe: cheat links local-only)
 // ARCADE = the HYSCORE FOREST quarter-eater: classical cab, NO stage select — attract -> INSERT COIN -> the full run -> CONTINUE, loops back to attract.
 var MODEBAKE=(typeof window!=='undefined' && window.__SUCKUP_MODE)||'';   // baked by tools/build_pages.py --mode arcade, so a SHARED bare link is still the coin-op
 // An EXPLICIT mode in the URL beats the bake -- otherwise baking arcade would make the story
@@ -688,7 +696,15 @@ var SAVE_KEY='suckupBlacksite1';
 // bridge, and ONLY then does SAVE outlive the tab: it goes to a JSON file in the OS user-data folder (Steam Cloud can sync
 // it). The web never has the bridge, so the web still writes nothing. ?coleman / ?og never touch the box's save.
 var SAVEBOX=(function(){ try{ var b=window.ckSave; return (b && typeof b.getItem==='function' && typeof b.setItem==='function' && !/[?&](coleman|og)\b/.test(location.search)) ? b : null; }catch(e){ return null; } })();
-function loadSave(){ if(SAVEBOX){ try{ var o=JSON.parse(SAVEBOX.getItem(SAVE_KEY)||'{}'); return (o && typeof o==='object') ? o : {}; }catch(e){ return {}; } }
+// (1130 harden) cleanSave: the box's save file is a JSON file on disk, so a corrupt or hand-edited one must not be able to
+// throw later (SAVE.scores.push / .sort / the board reading .n.slice) -- wrong-typed fields are dropped back to their defaults.
+function cleanSave(o){ if(!o || typeof o!=='object' || Array.isArray(o)) return {};
+  if(o.scores!=null){ o.scores = Array.isArray(o.scores) ? o.scores.filter(function(e){ return e && typeof e==='object' && isFinite(+e.s); })
+      .map(function(e){ return { n:String(e.n==null?'AAA':e.n).toUpperCase().slice(0,3), s:+e.s }; }).sort(function(a,b){ return b.s-a.s; }).slice(0,10) : []; }
+  if(o.codes!=null && (typeof o.codes!=='object' || Array.isArray(o.codes))) o.codes={};
+  if(o.storyMax!=null){ var z=+o.storyMax; o.storyMax = isFinite(z) && z>0 ? Math.min(z|0, LEVELS.length-1) : 0; }   // (PC 1130-151) capped: storyMax past the last zone made LEVELS[storyMaxZone()] undefined (the CONTINUE line threw every frame)
+  return o; }
+function loadSave(){ if(SAVEBOX){ try{ return cleanSave(JSON.parse(SAVEBOX.getItem(SAVE_KEY)||'{}')); }catch(e){ return {}; } }
   try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem('suckupMix'); localStorage.removeItem('suPanelSkin'); }catch(e){} return {}; }
 var SAVE=loadSave(); if(SAVE.storyMax==null) SAVE.storyMax=0;   // highest STORY zone unlocked (0 = only DAIRY FLATS open)
 function persist(){ if(SAVEBOX){ try{ SAVEBOX.setItem(SAVE_KEY, JSON.stringify(SAVE)); }catch(e){} } }   // web: a no-op (session-only). Desktop app: the box's save file.
@@ -963,7 +979,7 @@ var HOW={ beamed:false, warbled:false, playT:0, lastClk:-1, lastHp:-1, warbleT:0
 // WARBLE whisper at the FIRST COP TELEGRAPH (the light-bar strobe before a cop round), to a player who has never warbled.
 // OFF by default: without the flag nothing below runs and the game is byte-for-byte today's. Render-only like the rest of HOW:
 // it only READS fx (kind 'coptel'), writes nothing the sim reads, uses no RNG -- sim_match holds either way.
-var WHINT=/[?&]warblehint=1\b/.test(location.search);
+var WHINT=LOCAL && /[?&]warblehint=1\b/.test(location.search);   // (PC 1130-161c) review switch, local copies only like ?dev (Joe: cheat links local-only)
 function howCopTel(){ for(var i=0;i<fx.length;i++){ var e=fx[i]; if(e && e.kind==='coptel' && e.t>=0) return true; } return false; }
 function howDev(){ if(window.__suTouch) return 'touch'; if(STICK||HOW.pad) return 'stick'; if(DESKTOP||moveSrc==='mouse') return 'mouse'; return 'keys'; }
 function howWords(){ var d=howDev(), cab=CABOP;
@@ -1178,7 +1194,7 @@ function FT(){ return (mode==='campaign' && !stress && FIRE_TABLE[level]) || nul
 function meterCap(){ var f=FT(); return f ? f.ceil : (onslaughtMap()?100:64); }
 var runSeed=0, scrVar=0, scrVarLog=[], formGot=0, formGone=0, scrList=null, scrIdx=0, scrPend=[], scrLog=[], fieldMax=0, fieldYou=0, fieldRival=0, popPeak=0, perfectField=false;
 function stageFieldMax(z,v){ var s=stageVariant(z,v||0), m=0; for(var i=0;i<s.length;i++){ var k=s[i][1]; m+= k==='mo'?MO_BONUS : (TARGETKINDS[k]?TARGETKINDS[k].val:0); } return m; }
-function pickVariant(z){ var f=(location.search.match(/[?&]var=([0-9])/)||[])[1]; if(f!=null) return Math.min(+f,STAGE_NVAR[z]-1);
+function pickVariant(z){ var f=LOCAL ? (location.search.match(/[?&]var=([0-9])/)||[])[1] : null;   /* (PC 1130-161c) ?var: local copies only, like ?dev */ if(f!=null) return Math.min(+f,STAGE_NVAR[z]-1);
   if(!runSeed) runSeed=1+((Math.random()*2147483646)|0); var h=Math.imul((runSeed>>>0)^Math.imul(z+1,0x9E3779B1),0x85EBCA6B)>>>0; h^=h>>>13; h=Math.imul(h,0xC2B2AE35)>>>0; h^=h>>>16; return (h>>>0)%STAGE_NVAR[z]; }   // per run, per zone, from the run's seed
 function scriptReset(){ scrVar=pickVariant(level); scrList=stageVariant(level,scrVar); scrVarLog.push([level,scrVar]); formGot=0; formGone=0;
   scrIdx=0; scrPend=[]; scrLog=[]; fieldMax=stageFieldMax(level,scrVar); fieldYou=0; fieldRival=0; popPeak=0; perfectField=false; }
@@ -2184,7 +2200,7 @@ function updateMixPanel(dt){ if(!mixEl||mixWakeT<=0) return;                    
 var held={}, nf={left:0,right:0,up:0,down:0}, planting=false;
 var STEP=16, repeat=0.055, delay=0.11;
 // ---- 2-PLAYER · "DO YOU THINK YOU ARE ALONE?" — P2 flies the blue rival ----
-var twoP=false, held2={}, nf2={left:0,right:0,up:0,down:0}, planting2=false, GP2war=false, GP2beam=false, lockinT=0;
+var twoP=false, held2={}, nf2={left:0,right:0,up:0,down:0}, planting2=false, GP2war=false, GP2beam=false, GP2had=false, lockinT=0;
 var DIR2={i:'up',k:'down',j:'left',l:'right'}   // P2 keyboard: IJKL move (hold combos = 8-way) · M BEAM · , WARBLE  (; / ' kept as aliases; or a 2nd gamepad)
 var DIR={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down'};
 function kn(e){ return DIR[e.key]||DIR[e.key.toLowerCase()]; }
@@ -2350,7 +2366,8 @@ function gpPoll(){
       var g2=Ghost.read(pad2); held2.left=g2.x<0; held2.right=g2.x>0; held2.up=g2.y<0; held2.down=g2.y>0; planting2=!!beam2;
       if(war2 && !GP2war && R && clock>R.warbleCd){ R.warbleU=clock+0.60; R.warbleCd=clock+2.0; planting2=false; } }
     GP2war=war2; GP2beam=beam2;
-  } else { GP2war=false; GP2beam=false; }
+    GP2had=true;
+  } else { if(GP2had){ GP2had=false; if(twoP){ held2={}; planting2=false; } } GP2war=false; GP2beam=false; }   // (1130 harden) pad 2 dropped mid-hold: release its stick + beam (the keyboard P2 is untouched: this fires once, on the drop)
   GPprev=now;
 }
 function pumpPlayer(dt){
@@ -2447,7 +2464,7 @@ function addFx(x,y,kind,col,n){ if(fx.length>=MAX_FX) fx.shift(); fx.push({x:x,y
 // ~90% of the time (reads well), but when the heat FALLS the planes stay (strafer count drops within 10 s of a cool-down only 27% of the time).
 // With the flag: strafers above the zone's cap for the CURRENT band are recalled one at a time (one per 2 s) -- the same peel-off as disableJet
 // (UP and away: they RETREAT, never crash), minus the EMP / 'planedown' cue (no kill, no points). Campaign zones with a fire table only.
-var HEATCOOL=/[?&]heatcool=1\b/.test(location.search), heatCoolT=0;
+var HEATCOOL=LOCAL && /[?&]heatcool=1\b/.test(location.search), heatCoolT=0;   // (PC 1130-161c) review switch, local copies only like ?dev (Joe: cheat links local-only)
 function recallJet(je){ if(!je || je.disabled || je.horizon) return; je.disabled=true; je.spinT=0; je.scale=1; je.vy=-70; je.vx*=0.45; je.fireCd=1e9; }
 function disableJet(je){ if(!je || je.disabled || je.horizon) return; je.disabled=true; je.spinT=0; je.scale=1;
   smearFx('jet',je.x,je.y,je.x+je.vx*0.12,je.y-H*0.05,sz().tank*2.4);   // (1123) the peel-off snap
@@ -3687,7 +3704,7 @@ var BEAMMID = !/[?&]beam=old\b/.test(location.search);
 var BM = { core:0.42, rim:0.38, under:0.50, under3:0.55, fil:9, filSup:13, jit:0.10, crown:10, filLock:3, filSpd:0.85, jitHz:24, bands:2, motes:9, dust:12, dustLock:6,
            supCore:1.9, ringHz:0.9, ringHzLock:1.9, shade:0.30, grow:0.12, drop:0.22, slices:40 };
 var BMC = { green:[90,255,80], blue:[90,190,255], super:[214,255,150] };
-var BM_LOWQ = /[?&]beamlow\b/.test(location.search) ? 1 : /[?&]beamhi\b/.test(location.search) ? 0 : -1;   // review overrides: ?beamlow / ?beamhi (default: the frame-time EMA decides)
+var BM_LOWQ = (LOCAL && /[?&]beamlow\b/.test(location.search)) ? 1 : (LOCAL && /[?&]beamhi\b/.test(location.search)) ? 0 : -1;   // (PC 1130-161c) ?beamlow / ?beamhi: local copies only, like ?dev   // review overrides: ?beamlow / ?beamhi (default: the frame-time EMA decides)
 var BMT = {}, BMX = [], BMP = { ema:16.7, last:0, lt:-1, low:false };
 function bmHash(n){ var s=Math.sin(n*127.1)*43758.5453; return s-Math.floor(s); }          // deterministic, NOT Math.random
 function bmSS(e0,e1,x){ var k=clamp((x-e0)/(e1-e0),0,1); return k*k*(3-2*k); }
@@ -5260,17 +5277,17 @@ function frame(ts){
 }
 // HEADLESS SHOT HOOK (dev-only): ?shot=<zone>&ticks=N boots straight into a zone for a screenshot.
 // Zones: dairy/corn/downtown/county/beltway/outskirts/base. Used to review scenery art headlessly.
-var SHOTZ=(location.search.match(/[?&]shot=([a-z]+)/)||[])[1];
+var SHOTZ=LOCAL && (location.search.match(/[?&]shot=([a-z]+)/)||[])[1];   // (PC 1130-151) local copies only, like ?dev: on Pages a shared ?shot link booted straight into a stage
 if(SHOTZ){
   var _ZI={dairy:0,corn:1,downtown:2,county:3,beltway:4,outskirts:5};
-  if(SHOTZ==='base') startBase(true); else startLevel(_ZI[SHOTZ]!=null?_ZI[SHOTZ]:2);
-  var _TK=parseInt((location.search.match(/[?&]ticks=(\d+)/)||[])[1]||'90',10);
+  if(SHOTZ==='base') startBase(true); else startLevel(Object.prototype.hasOwnProperty.call(_ZI,SHOTZ)?_ZI[SHOTZ]:2);   // (PC 1130-151) own keys only: ?shot=constructor threw at boot
+  var _TK=Math.min(36000,parseInt((location.search.match(/[?&]ticks=(\d+)/)||[])[1]||'90',10));   // (PC 1130-151) capped: an unbounded &ticks ran that many update()s synchronously at boot (a frozen tab)
   for(var _s=0;_s<_TK;_s++) update(1/60);                    // pre-advance so scroll/spawns settle
   msg=''; msgT=0; pendBarkAt=0;                              // clean plate (no zone-flash / queued bark)
 }
 // HEADLESS SOAK HOOK (dev-only): ?soak exposes window.__soak(N, defcon) — drives the engine through N
 // full arcade runs with hostile random input, asserting invariants each tick; returns a JSON report.
-if(/[?&]soak\b/.test(location.search)){
+if(LOCAL && /[?&]soak\b/.test(location.search)){   // (1130) local copies only, like ?dev
   window.__soak=function(n, sd){
     var breaches=[], errs=[], totalTicks=0, done=0, scores=[], maxEnt={t:0,j:0,s:0,f:0}, ended={over:0,ending:0,cap:0}, MAXT=45000;   // cover a full 9-segment run
     function chk(r,t){
@@ -5316,7 +5333,7 @@ if(/[?&]soak\b/.test(location.search)){
 //                the zone ceiling caps it, the late floor is a backstop, the world rolls from ORANGE · no THE RUN
 //   BONUS        three CLAW sequels open on their card, escalate, give the hull back · ISOLATION has no rival, no beam, a pickup
 //   WORLD        props + units hold still until the world moves; while it rolls (heat) units ride the near ground 1:1
-var SELFTEST=/[?&]selftest\b/.test(location.search);
+var SELFTEST=LOCAL && /[?&]selftest\b/.test(location.search);   // (1130) local copies only, like ?dev
 function runSelftest1123(){ var R0=[], A0=AUDIO_ON; AUDIO_ON=false;
   function ok(name,cond,info){ R0.push({n:name,ok:!!cond,i:info==null?'':String(info)}); }
   function stepN(n){ for(var k=0;k<n;k++){ clock+=1/60; update(1/60); } }
@@ -5688,7 +5705,8 @@ if(window.parent && window.parent!==window){
     }catch(e){}
   },50);
   window.addEventListener('message',function(e){
-    var d=e&&e.data; if(!d||d.su!=='press'||state!=='play') return;
+    if(!e || window.parent===window || e.source!==window.parent) return;   // (1130 harden) only the framing deck may press our buttons
+    var d=e.data; if(!d||typeof d!=='object'||d.su!=='press'||state!=='play') return;
     if(PAUSED){ if(d.p!==2){ if(d.b==='warble') closePause(); else if(d.b==='beam' && d.on && pauseT>0.15) pauseDo(pauseSel); } return; }   // (1117) the DECK's buttons drive the PAUSE like the stick does (WARBLE resumes, BEAM picks); before, a deck WARBLE under the menu spent P1's warble on the frozen sim
     try{
       if(d.p===2){

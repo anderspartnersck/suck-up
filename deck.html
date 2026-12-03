@@ -157,7 +157,8 @@ function light(k,on){ const {lit,hot}=el[k]; lit.classList.toggle('on',!!on); ho
 function lean(k,v){ const {lit,c}=el[k]; const pw=panel.clientWidth||1;
   const d=c.r*pw*0.45;                                             // the ball shifts toward the push
   lit.style.transform=`translate(${(v.x||0)*d}px, ${(v.y||0)*d}px)`; }
-addEventListener('message',e=>{ const d=e&&e.data; if(!d||d.su!=='deck'||DEMO) return;
+addEventListener('message',e=>{ if(!e||e.source!==game.contentWindow) return;   // (1130 harden) only our own game frame drives the panel lights
+  const d=e.data; if(!d||typeof d!=='object'||d.su!=='deck'||DEMO||!d.p1||!d.p2||!d.p1.lean||!d.p2.lean) return;
   meter=d.meter||0; paintMeter();
   const live = d.state==='play';
   twoP=!!d.twoP;
