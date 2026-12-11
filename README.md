@@ -1,4 +1,4 @@
-> **Status: finished title, live.** Play it at **[anderspartnersck.github.io/suck-up][play]** (the 3D edition, which is the main game). The old 2D build is still online and listed at the bottom as NOT THE MAIN GAME.
+> **Status: finished title, live.** Play it at **[anderspartnersck.github.io/suck-up][play]** (the 3D edition).
 
 ```
   ___ _   _  ___ _  __  _   _ ___
@@ -154,13 +154,6 @@ Music & SFX by **Joseph Coleman**.
 
 <sub>RESPEK LOGIC ART UREA</sub>
 
-## ⚠︎ OLD 2D VERSION — NOT THE MAIN GAME
-
-Archived for reference only. It is no longer updated, and nothing new goes into it.
-The game at the top of this page is the real one. This is the original flat-sprite build:
-[HYSCORE FOREST][old] · [BLACKSITE][oldstory] · [COLEMAN'S ORIGINAL][oldog] · [the deck][olddeck].
-The rules are identical.
-
 [play]: https://anderspartnersck.github.io/suck-up/
 [coinop]: https://anderspartnersck.github.io/suck-up/?arcade
 [story]: https://anderspartnersck.github.io/suck-up/?story
@@ -168,7 +161,3 @@ The rules are identical.
 [deck]: https://anderspartnersck.github.io/suck-up/deck.html
 [deckstory]: https://anderspartnersck.github.io/suck-up/deck.html?story
 [deckog]: https://anderspartnersck.github.io/suck-up/deck.html?og
-[old]: https://anderspartnersck.github.io/suck-up/old-2d.html
-[oldstory]: https://anderspartnersck.github.io/suck-up/old-2d.html?story
-[oldog]: https://anderspartnersck.github.io/suck-up/old-2d.html?og
-[olddeck]: https://anderspartnersck.github.io/suck-up/old-2d-deck.html
