@@ -128,7 +128,7 @@
     background:linear-gradient(180deg,#e9e4d2,#b9b29c);color:#141414;box-shadow:0 0 0 1px #000,0 2px 3px rgba(0,0,0,.7)}
   #mix button.off{background:linear-gradient(180deg,#ff6b78,#b8323f);color:#140405}
 </style>
-<script>window.__SUCKUP_BUILD='mouse';window.__SUCKUP_MODE='arcade';</script><!-- tools/build_editions.py replaces this marker with `<script>window.__SUCKUP_BUILD='mouse'|'stick'</script>` to BAKE a distributable edition (no URL param needed). Left as an inert comment in the master/dev build. -->
+<!--@BUILD@--><!-- tools/build_editions.py replaces this marker with `<script>window.__SUCKUP_BUILD='mouse'|'stick'</script>` to BAKE a distributable edition (no URL param needed). Left as an inert comment in the master/dev build. -->
 </head>
 <body>
 <div id="tpanel"><div class="art"><img id="tpimg" alt=""><canvas id="tpfx"></canvas></div></div>
@@ -2234,10 +2234,10 @@ function gpPoll(){
   var now={};
   if(gp){ var b=gp.buttons||[], m=(gp.mapping==='standard')?{}:gpMap(); for(var hb=0;hb<b.length&&!HOW.pad;hb++) if(b[hb]&&b[hb].pressed) HOW.pad=true; function bd(i){ return i!=null && b[i] && b[i].pressed; }   // STANDARD pads (8BitDo/Xbox X-input) use the canonical layout; only NON-standard (F300 on macOS) use the custom ckGamepad map -> mapping the F300 can't break the 8BitDo
     var g=Ghost.read(gp);                                                   // THE GHOST: self-calibrating normalizer — folds in d-pad, POV hat, right-stick, and filters F300 dead axes (2/3 rest at ±1). up=-1, left=-1.
-    var L=g.x<0, R=g.x>0, U=g.y<0, D=g.y>0;
+    var gL=g.x<0, gR=g.x>0, gU=g.y<0, gD=g.y>0;   // 1214: NOT L/R/U/D: a function-scoped `var R` hid the rival ship R, so pad 2's WARBLE never fired (PC 234)
     // ONLY the buttons the game needs: A = BEAM (also coin / confirm / menu-select), B = WARBLE. START = BACK/EXIT,
     // and ONLY in non-arcade modes (the quarter-eater is coin-op — no exit). X/Y/RB/LB/RT/LT/SELECT are intentionally DEAD.
-    now={ArrowLeft:L,ArrowRight:R,ArrowUp:U,ArrowDown:D,' ':bd(m.beam!=null?m.beam:0),f:bd(m.warble!=null?m.warble:1),
+    now={ArrowLeft:gL,ArrowRight:gR,ArrowUp:gU,ArrowDown:gD,' ':bd(m.beam!=null?m.beam:0),f:bd(m.warble!=null?m.warble:1),
          Escape: !CABOP && bd(m.coin!=null?m.coin:9)};   // START: back/exit in menus, PAUSE in play (Q246); dead on the coin-op cab
   }
   ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','f','Escape'].forEach(function(key){ var d=!!now[key], w=!!GPprev[key];
