@@ -1,5 +1,3 @@
-> **Status: finished title, live.** Play it at **[anderspartnersck.github.io/suck-up][play]** (the 3D edition).
-
 ```
   ___ _   _  ___ _  __  _   _ ___
  / __| | | |/ __| |/ / | | | | _ \
@@ -16,7 +14,9 @@
     &      @      f      @       &      @
 ```
 
-### [Play it here][play]
+# ▶ [PLAY IT NOW][play]
+
+**[BLACKSITE][blacksite]**: the same game with every level open, plus the cheats.
 
 Disappearing livestock?
 
@@ -84,57 +84,20 @@ buttons: WARBLE on top, BEAM below it, both for one thumb.
   THINK YOU ARE ALONE?, press `;` to jump in, then fly with IJKL, beam with M
   and warble with the comma key. M stops muting once two people are playing.
 
-## The three cabinets
+## Two ways in
 
-All three run the 3D edition: beams with real volume and a contest you can read,
-saucer light on the ground, moon shadows, 3D jets and tanks, 3D trees, water
-tower and hay bales across the farm, depth behind the skyline, and the gnome army lit for the Gunpowder Horror.
+[PLAY IT NOW][play] is the arcade run: attract reel, a full run, then continue
+or begin again.
 
-[HYSCORE FOREST][play] is the arcade cab, and the one to start with. Attract
-reel, a full run, then continue or begin again. No stage select. On the web the
-rounds run long and you can pause. [The coin-op version][coinop] plays the way the
-real cabinet does: the original short rounds, no pause, and no quitting mid-run.
+[BLACKSITE][blacksite] opens on the vault. Pick any level, Dave's Backyard, the
+Military Base, Claw & Order, the Champion Lap or The Gunpowder Horror, or turn
+on the cheats.
 
-[BLACKSITE][story] is the same game, but it tracks your progress: clear a zone
-and the next one opens, and it drops you into the furthest one you have reached.
-There is no level select, it just continues. That progress lasts for the session
-and resets when you refresh.
+Sound sliders are in the corner of the screen (on a computer).
 
-[COLEMAN'S ORIGINAL][testcab] is Blacksite with every zone already open. Use it
-to jump straight to the later stages.
-
-Sound sliders are in the corner of the screen on all of them (on a computer).
-
-### The deck
-
-THE DECK mounts a cabinet over its own control panel, and the panel is live. The
-BEAM and WARBLE buttons light when they fire, the sticks lean the way the saucer
-is flying, and the MILITARY RESPONSE strip fills as the heat climbs. You can
-click the buttons too, and they play exactly as the keys do.
-
-Each cabinet brings its own deck, because they are not the same machine:
-
-- [HYSCORE FOREST deck][deck]: the painted arcade panel
-- [BLACKSITE deck][deckstory]: the jailbroken one
-- [COLEMAN'S ORIGINAL deck][deckog]: Blacksite's panel with every zone open
-
-### The vault
-
-Press X (or right-click) at the attract screen before you start and you'll arm
-DEFCON 1, which is one credit with no continues. Finish a run on that and the
-cheats vault unlocks. It holds every level, Dave's Backyard, the Military Base,
-Claw & Order, the Champion Lap, the full run, DEFCON 1 with unlimited
-continues, god mode, The Gunpowder Horror, three codes, and the attract film on
-its own.
-
-The arcade cab has no menus, so the vault only opens on the Blacksite cab:
-earn it there, then press C at the attract screen. Because nothing is saved
-(see below), it has to be earned in the same tab you open it in. On Coleman's
-Original it's already open.
-
-Progress, scores and the vault last as long as the tab is open and reset on
-refresh, the way a cabinet forgets your game when the power cycles. The web
-game saves nothing on your device and sends nothing anywhere.
+Progress and scores last as long as the tab is open and reset on refresh, the
+way a cabinet forgets your game when the power cycles. The web game saves
+nothing on your device and sends nothing anywhere.
 
 ## Controllers
 
@@ -155,9 +118,4 @@ Music & SFX by **Joseph Coleman**.
 <sub>RESPEK LOGIC ART UREA</sub>
 
 [play]: https://anderspartnersck.github.io/suck-up/
-[coinop]: https://anderspartnersck.github.io/suck-up/?arcade
-[story]: https://anderspartnersck.github.io/suck-up/?story
-[testcab]: https://anderspartnersck.github.io/suck-up/?og
-[deck]: https://anderspartnersck.github.io/suck-up/deck.html
-[deckstory]: https://anderspartnersck.github.io/suck-up/deck.html?story
-[deckog]: https://anderspartnersck.github.io/suck-up/deck.html?og
+[blacksite]: https://anderspartnersck.github.io/suck-up/?og
