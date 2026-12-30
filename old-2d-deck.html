@@ -22,7 +22,7 @@
   ONE PANEL PER CAB (Joe 2026-09-10). The three cabinets do not share a deck:
     HYSCORE FOREST    (default) -> panel-1up-ref  the painted arcade deck
     BLACKSITE         (?story)  -> panel-alt-ref  the jailbroken neon deck
-    COLEMAN'S ORIGINAL(?og)     -> panel-alt-ref  Blacksite's deck; it is Blacksite unlocked
+    BLACKSITE(?og)     -> panel-alt-ref  Blacksite's deck; it is Blacksite unlocked
   which is the same mapping the pixel cab already uses (src/suck_up_art.py _CAB_PANEL_FILE).
   ?panel=1up|alt forces one; ?panel=off hides the deck and gives you the bare screen.
 
@@ -79,7 +79,7 @@ const PANELS={ hyscore:'panel-1up-ref', blacksite:'panel-alt-ref', og:'panel-alt
 const forced=(Q.get('panel')||'').toLowerCase();
 const PNAME = forced==='1up' ? 'panel-1up-ref' : forced==='alt' ? 'panel-alt-ref' : PANELS[CAB];
 panel.src = 'assets/cab/'+PNAME+'.png';
-tag.textContent = ({hyscore:'HYSCORE FOREST',blacksite:'BLACKSITE',og:"COLEMAN'S ORIGINAL"})[CAB]+' · 1UP';
+tag.textContent = ({hyscore:'HYSCORE FOREST',blacksite:'BLACKSITE',og:"BLACKSITE"})[CAB]+' · 1UP';
 if(forced==='off') deck.style.display='none';                       // bare screen
 
 // Pass every param through EXCEPT our own, so ?og / ?story / ?arcade / ?dev all still reach the

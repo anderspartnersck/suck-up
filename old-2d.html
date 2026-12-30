@@ -619,7 +619,7 @@ function devSoak(seconds){
 var STAGE_ROUNDS={dairy:0,corn:1,downtown:2,county:3,beltway:4,outskirts:5};
 var _devStageBooted=false;
 var CAB_ART=ARCADE?'cab_hyscore':'cab_blacksite', CAB_ACCENT=ARCADE?'#d6bd86':'#ff5d6c',
-    CAB_NAME=ARCADE?'HYSCORE FOREST':OG?"COLEMAN'S ORIGINAL":'BLACKSITE';
+    CAB_NAME=ARCADE?'HYSCORE FOREST':'BLACKSITE';
 // ---- SAVE (localStorage): STORY progress + the earned CHEATS vault. Blacksite is the "home console":
 // STORY unlocks one zone at a time; beating the full run on DEFCON 1 unlocks CHEATS. OG bypasses it all.
 var SAVE_KEY='suckupBlacksite1';
@@ -688,15 +688,21 @@ function cycleChar(d){ var ci=ALPHA.indexOf(iniChars[iniPos]); if(ci<0)ci=0; ci=
 function enterBoard(){ state='board'; boardT=0; idleT=0; }
 if(ARCADE){ var _h=document.getElementById('hint'); if(_h) _h.innerHTML='<kbd>WASD</kbd>/<kbd>←→</kbd> fly · <kbd>SPACE</kbd> BEAM · <kbd>F</kbd> WARBLE · <kbd>M</kbd> mute · <b>HYSCORE FOREST — INSERT COIN · WARBLE at coin = DEFCON 1</b>'; }
 else if(DESKTOP){ var _hd=document.getElementById('hint'); if(_hd) _hd.innerHTML='<b>MOUSE</b> fly · <b>HOLD CLICK</b> beam · <b>RIGHT-CLICK</b> warble · <kbd>M</kbd> mute · <b id="hintbuild">SUCK UP — DESKTOP</b>'; }
-else if(OG){ var _hb=document.getElementById('hintbuild'); if(_hb) _hb.textContent="COLEMAN'S ORIGINAL — EVERYTHING UNLOCKED"; }   // which is which, right on the bar
+else if(OG){ var _hb=document.getElementById('hintbuild'); if(_hb) _hb.textContent='BLACKSITE — EVERYTHING UNLOCKED'; }   // which is which, right on the bar
 var P=null, R=null, rivalScore=0, targets=[], jets=[], shots=[], fx=[], scenery=[];
 window.__suPeek=function(){ return { state:state, paused:PAUSED, canPause:canPause(), clk:clock, sc:stageClock, sel:pauseSel, mode:mode, twoP:!!twoP, defcon:!!defcon, mvol:(mCur?+mCur.volume.toFixed(3):0), mpaused:!!(mCur&&mCur.paused), how:(typeof HOW!=='undefined')?{b:HOW.beamed,w:HOW.warbled,wt:HOW.warbleT,pt:HOW.playT}:null, rw:R?Math.max(0,R.warbleCd-clock):0, ship:P?{x:P.tx,y:P.ty}:null, wcd:P?Math.max(0,P.warbleCd-clock):0 }; };   // read-only: the PHONE PAD (script at the end) steers relative to the ship + draws the WARBLE cooldown   // R = the blue rival UFO (CPU); rounds + bonus only
 var HUDHIT=-9, meter=0, score=0, hp=100, maxHP=100, stageClock=0, level=0, levelLen=78;
 var STARTING_LIVES=3, lives=STARTING_LIVES;                // HULL = this life's damage gauge; out of lives = GAME OVER (score carries)
 var defconArmed=false, defcon=false, defconUnlimited=false, unlockMsg='';   // DEFCON 1: WARBLE arms at coin-up -> 1 CREDIT, NO continues (the real high-score run + the CHEATS-unlock challenge). defconUnlimited = the CHEATS-vault practice version (continues allowed).
 var EXTRA_LIFE=15000, nextExtra=EXTRA_LIFE;                 // arcade reward (from the Python build): cross this score -> +1 ship (matters most in DEFCON 1, no continues)
-var superT=0, briskN=0, SUPER_SECS=8, SUPER_EVERY=2;       // SUPER BEAM (brisket payoff): every Nth brisket arms a wider+faster beam for SUPER_SECS
+var superT=0, briskN=0, superR=0, briskR=0, SUPER_SECS=8, SUPER_EVERY=2;       // SUPER BEAM (brisket payoff): every Nth brisket arms a wider+faster beam for SUPER_SECS
 var BEAM_GRAB=0.06, SUPER_GRAB=0.11;   // beam acquisition half-width (×W) — same for you and the rival; the SUPER BEAM's is wider. The drawn beams are sized FROM these (fairness, Joe 2026-10-24)
+// RULES 1230 (Joe, 30 Dec): FAIR BEAMS + SUPER steals + BONK cuts the beam + random spawns + a CPU that only knows what is on screen.
+// One switch: ?rules=old plays the rules as they were before (local copies only, like ?dev). FAIR = the new rules, on by default.
+var FAIR=!(LOCAL && /[?&]rules=old\b/.test(location.search));
+var STEAL_STUN=0.8, BEAM_CUT=0.6;          // s: a super-beam steal stuns the ship it robbed · a bonk keeps both beams dark this long
+var CPU_REACT=0.35, CPU_LOOK=0.25;         // s: something must be on screen this long before the CPU knows it · how often it re-reads the field
+function supOf(o){ return (o===P?superT:superR)>0; }
 var rolling=false, daveSpawned=false, moTele=false, moSpawned=false, moTarget=null, moEscapeAt=0;
 // STAGE-CLEAR interstitial (campaign only): the "where you're at" beat between segments (the original build had it).
 var resT=0, resBonus=0, resKind='round', resPerfect=false, resLast=false, RESULT_HOLD=4.0;   // captured at each clear site, shown by drawResult, then proceedSegment()
@@ -820,10 +826,10 @@ function spawnDave(){ if(daveSpawned) return; daveSpawned=true;
 
 /* ---------- starts ---------- */
 // ARCADE 1UP (locked cab build): the coin-eater — always from the top, no save. UNCHANGED.
-function startCampaign(){ runSeed=0; scrVarLog=[]; story=false; defconUnlimited=false; defcon=defconArmed; defconArmed=false; soloStage=false; score=0; rivalScore=0; nextExtra=EXTRA_LIFE; superT=0; briskN=0; hp=maxHP; lives=STARTING_LIVES; clock=0; segIdx=0; held={}; planting=false; applyCodes(); beginSegment(); }
+function startCampaign(){ runSeed=0; scrVarLog=[]; story=false; defconUnlimited=false; defcon=defconArmed; defconArmed=false; soloStage=false; score=0; rivalScore=0; nextExtra=EXTRA_LIFE; superT=superR=0; briskN=briskR=0; hp=maxHP; lives=STARTING_LIVES; clock=0; segIdx=0; held={}; planting=false; applyCodes(); beginSegment(); }
 // STANDALONE / STORY (blacksite): plays like the arcade run but SAVES — a normal coin CONTINUES from your
 // furthest zone; a WARBLE-armed coin is the DEFCON-1 challenge from the top (clear it -> unlock the CHEATS vault).
-function startStory(){ runSeed=0; scrVarLog=[]; story=true; defconUnlimited=false; defcon=defconArmed; defconArmed=false; soloStage=false; score=0; rivalScore=0; nextExtra=EXTRA_LIFE; superT=0; briskN=0; hp=maxHP; lives=STARTING_LIVES; clock=0; held={}; planting=false;
+function startStory(){ runSeed=0; scrVarLog=[]; story=true; defconUnlimited=false; defcon=defconArmed; defconArmed=false; soloStage=false; score=0; rivalScore=0; nextExtra=EXTRA_LIFE; superT=superR=0; briskN=briskR=0; hp=maxHP; lives=STARTING_LIVES; clock=0; held={}; planting=false;
   var z = (defcon || SAVE.beat) ? 0 : storyMaxZone();      // DEFCON run + an already-finished game restart at the top; otherwise resume your furthest zone
   segIdx = schedIdxOfZone(z); applyCodes(); beginSegment(); }
 function schedIdxOfZone(z){ var r=0; for(var i=0;i<SCHEDULE.length;i++){ if(SCHEDULE[i]==='R'){ if(r===z) return i; r++; } } return 0; }
@@ -889,7 +895,7 @@ function pauseDo(i){ closePause();
     // (1116 test pass) restart the SAME kind of run: a top-of-the-run campaign (the vault's RUN ALL / DEFCON practice) stays a
     // campaign -- startRun() is "a coin-up", which on the blacksite page is a STORY run and resumed at the furthest zone instead
     var unl=defconUnlimited; defconArmed=defcon; held={}; held2={}; planting=false; planting2=false; (ARCADE||!story)?startCampaign():startStory(); if(unl) defconUnlimited=true; return; }
-  sfx('denied',0.4); mode='campaign'; targets=[]; jets=[]; shots=[]; fx=[]; truck=null; superT=0; twoP=false;   // QUIT TO TITLE (the run is dropped, never posted)
+  sfx('denied',0.4); mode='campaign'; targets=[]; jets=[]; shots=[]; fx=[]; truck=null; superT=superR=0; twoP=false;   // QUIT TO TITLE (the run is dropped, never posted)
   if(CONSOLE) toFront(); else if(ARCADE) enterAttract(); else enterTitle(); }
 function pauseHit(x,y){ for(var i=0;i<PAUSE_ROWS.length;i++){ var r=PAUSE_ROWS[i]; if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h) return i; } return -1; }
 function pauseClick(x,y){ if(!PAUSED) return false; var i=pauseHit(x,y); if(i<0||pauseT<0.15) return false; pauseSel=i; pauseDo(i); return true; }
@@ -946,7 +952,7 @@ function launchSel(){ var m=MENU[sel]; held={}; planting=false;
   if(m.kind==='god'){ GOD=!GOD; sfx(GOD?'pickup':'denied',0.6); flash('THEORISTS SAY '+(GOD?'YES':'NO'), GOD?'#39ff14':'#ff9d3a',0.9); return; }
   if(m.kind==='code'){ var on=toggleCode(m.code), cd=null; for(var ci=0;ci<CODES.length;ci++) if(CODES[ci].c===m.code) cd=CODES[ci];
     sfx(on?'snatch':'denied',0.6); flash(m.code+' — '+(on?'ON · '+cd.eff:'OFF'), on?'#ffd23f':'#ff9d3a',1.3); return; }
-  nextExtra=EXTRA_LIFE; superT=0; briskN=0;              // fresh vault stage: don't inherit extra-life threshold / super charge from a prior run
+  nextExtra=EXTRA_LIFE; superT=superR=0; briskN=briskR=0;              // fresh vault stage: don't inherit extra-life threshold / super charge from a prior run
   if(m.kind==='round'){ score=0; rivalScore=0; hp=maxHP; lives=STARTING_LIVES; soloStage=true; segIdx=0; applyCodes(); startLevel(m.idx); }
   else if(m.kind==='base'){ score=0; rivalScore=0; lives=STARTING_LIVES; soloStage=true; startBase(true); applyCodes(); }   // applyCodes AFTER startBase — startBase zeroes score, so AVRVM's +50k must land last
   else if(m.kind==='bonus'){ score=0; rivalScore=0; hp=maxHP; lives=STARTING_LIVES; soloStage=true; applyCodes(); startBonus(m.idx); }
@@ -1133,8 +1139,29 @@ var runSeed=0, scrVar=0, scrVarLog=[], formGot=0, formGone=0, scrList=null, scrI
 function stageFieldMax(z,v){ var s=stageVariant(z,v||0), m=0; for(var i=0;i<s.length;i++){ var k=s[i][1]; m+= k==='mo'?MO_BONUS : (TARGETKINDS[k]?TARGETKINDS[k].val:0); } return m; }
 function pickVariant(z){ var f=LOCAL ? (location.search.match(/[?&]var=([0-9])/)||[])[1] : null;   /* (PC 1130-161c) ?var: local copies only, like ?dev */ if(f!=null) return Math.min(+f,STAGE_NVAR[z]-1);
   if(!runSeed) runSeed=1+((Math.random()*2147483646)|0); var h=Math.imul((runSeed>>>0)^Math.imul(z+1,0x9E3779B1),0x85EBCA6B)>>>0; h^=h>>>13; h=Math.imul(h,0xC2B2AE35)>>>0; h^=h>>>16; return (h>>>0)%STAGE_NVAR[z]; }   // per run, per zone, from the run's seed
-function scriptReset(){ scrVar=pickVariant(level); scrList=stageVariant(level,scrVar); scrVarLog.push([level,scrVar]); formGot=0; formGone=0;
-  scrIdx=0; scrPend=[]; scrLog=[]; fieldMax=stageFieldMax(level,scrVar); fieldYou=0; fieldRival=0; popPeak=0; perfectField=false; }
+// RULES 1230 — RANDOM SPAWNS AGAIN (Joe 30 Dec: "randomized spawns again. keep things like the cattle run"). Each time a zone starts it is
+// dealt fresh: who comes on, when, where and how they walk. Two things stay authored. The ROSTER is the zone's own list, so the field's
+// points are the same every time and the population caps still hold (scriptStep). The SET PIECES keep their moment: the formation
+// (cattle drive / walking tour), Mo, Dave, the dug-in AA. ?var=0..2 still forces an authored layout (local copies only).
+var scrDeal=0;
+function stageDeal(z,seed){ var a=seed>>>0, base=STAGE_SCRIPTS[z], out=[], kinds=[], pats={}, last=0, i, e;
+  function rr(){ a=(a+0x6D2B79F5)|0; var q=Math.imul(a^a>>>15,1|a); q=q+Math.imul(q^q>>>7,61|q)^q; return ((q^q>>>14)>>>0)/4294967296; }
+  function crowd(k){ return k==='cow'||k==='person'||k==='farmer'||k==='soldier'; }
+  for(i=0;i<base.length;i++){ e=base[i]; last=Math.max(last,e[0]); if(crowd(e[1])){ kinds.push(e[1]); (pats[e[1]]=pats[e[1]]||[]).push(e[3]); } }
+  for(i=kinds.length-1;i>0;i--){ var j=(rr()*(i+1))|0, q=kinds[i]; kinds[i]=kinds[j]; kinds[j]=q; }
+  for(i=0;i<base.length;i++){ e=base[i]; var k=e[1], t=e[0], x=0.08+0.84*rr(), pat=e[3];
+    if(crowd(k)){ k=kinds.pop(); pat=pats[k][(rr()*pats[k].length)|0]; if(t>0) t=clamp(t+(rr()-0.5)*16,3,last+2); }
+    else if(k==='brisket'||k==='repair') t=clamp(t+(rr()-0.5)*20,8,last+2);
+    else if(k==='tank') x=e[2];
+    else if(k==='mo') x=0.2+0.6*rr();
+    out.push([+t.toFixed(2),k,+x.toFixed(3),pat]); }
+  var F=FORMATIONS[z]; for(i=0;i<F.n;i++) out.push([F.t,F.k,1.04+i*0.07,'drive',i]);
+  return out.sort(function(p,q){ return p[0]-q[0]; }); }
+function fieldTag(){ return scrVar<0?'':'FIELD '+'ABC'.charAt(scrVar); }
+function scriptReset(){ scrVar=pickVariant(level); scrList=stageVariant(level,scrVar);
+  if(FAIR && !(LOCAL && /[?&]var=[0-9]/.test(location.search))){ scrVar=-1; scrList=stageDeal(level, Math.imul(runSeed^Math.imul(level+1,0x9E3779B1),0x85EBCA6B)+Math.imul(++scrDeal,0x27D4EB2F)); }
+  scrVarLog.push([level,scrVar]); formGot=0; formGone=0;
+  scrIdx=0; scrPend=[]; scrLog=[]; fieldMax=stageFieldMax(level,Math.max(0,scrVar)); fieldYou=0; fieldRival=0; popPeak=0; perfectField=false; }
 function liveOfClass(cl){ var n=0; for(var i=0;i<targets.length;i++){ var c=targets[i]; if(!c.gone && c.script && !c.form && stageClass(c.sk)===cl) n++; } return n; }
 function scriptSpawn(e,idx){ var k=e[1], x=e[2], pat=e[3], el=levelLen-stageClock;
   if(pat==='drive' && e[4]===0){ flash('>>> '+FORMATIONS[level].name+' — TAKE THE WHOLE LINE <<<','#ffd23f',1.8); sfx('mo',0.4); }
@@ -1178,7 +1205,7 @@ function startLevel(idx){
   level=idx; mode='campaign'; var L=LEVELS[idx]; RK=rkFor(idx);
   P=newPlayer(); R=newRival(); targets=[]; jets=[]; shots=[]; fx=[]; shake=0;
   meter=L.meter0||0; stageClock=L.clock*RK; levelLen=L.clock*RK; jetTimer=L.aa?0.6:2; aaTimer=L.aa?0.8:1.8;
-  rolling=false; worldV=0; darkT=0; meterStg=-1; meterTop=-1; meterTag=''; daveSpawned=false; moTele=false; moSpawned=false; moTarget=null; moEscapeAt=0; bandScroll=0; bandScroll2=0; roadScroll=0; superT=0;   // fresh round: drop any active super (brisket charge carries the run)
+  rolling=false; worldV=0; darkT=0; meterStg=-1; meterTop=-1; meterTag=''; daveSpawned=false; moTele=false; moSpawned=false; moTarget=null; moEscapeAt=0; bandScroll=0; bandScroll2=0; roadScroll=0; superT=superR=0;   // fresh round: drop any active super (brisket charge carries the run)
   truck = L.truck ? (FIRE_TABLE[idx] && !stress ? {on:false,gapCd:0} : truckRespawn({gapCd:0})) : null;   // (1123 HEAT) in a fire-table zone the truck waits for ORANGE · Dave's rocket truck this round (enters from a random side, faces its travel direction)
   buildScenery(L.props, 0.03, L.props.length>7?0.128:0.135, L.pool);
   if(scripted()){ scriptReset(); daveSpawned=true; moSpawned=true; if(FT().m0!=null) meter=FT().m0; scriptStep(); }   // (1123) the zone's authored script (Mo + Dave are entries in it)
@@ -1191,7 +1218,7 @@ function startLevel(idx){
 function startBase(fresh){
   mode='base'; isoKind=null; isoX=null; clock=0; if(fresh){ score=0; hp=maxHP; }            // fresh = standalone (B key); woven-in keeps score+hull
   P=newPlayer(); R=null; targets=[]; jets=[]; shots=[]; fx=[]; shake=0; bonusKind=null;   // base = solo dodge, no rival
-  meter=100; stageClock=30*BK; levelLen=30*BK; jetTimer=1.0; aaTimer=1.2; rolling=false; daveSpawned=true; moSpawned=true; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0; superT=0;
+  meter=100; stageClock=30*BK; levelLen=30*BK; jetTimer=1.0; aaTimer=1.2; rolling=false; daveSpawned=true; moSpawned=true; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0; superT=superR=0;
   buildScenery(BASE_PROPS, 0.02, 0.112, BASE_POOL);   // MILITARY BASE — see BASE_PROPS (barracks, fence line, gate, tower, hangar; ONE commissary)
   for(var k=0;k<2;k++) spawnTarget('farmer');
   for(var k=0;k<3;k++) spawnTarget('tank');            // AA BATTERIES — the base's ground fire launches from these (no ordnance from nowhere)
@@ -1314,7 +1341,7 @@ function gpAssignPosts(ph){ var posts=gpPosts(ph), sol=[];
 function startGunpowder(fresh){
   mode='gunpowder'; clock=0; if(fresh!==false){ score=0; hp=maxHP; }
   P=newPlayer(); R=null; targets=[]; jets=[]; shots=[]; fx=[]; shake=0; bonusKind=null;
-  meter=0; stageClock=GP_LEN; levelLen=GP_LEN; rolling=false; daveSpawned=true; moSpawned=true; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0; superT=0;
+  meter=0; stageClock=GP_LEN; levelLen=GP_LEN; rolling=false; daveSpawned=true; moSpawned=true; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0; superT=superR=0;
   gpPhase=0; gpWaveT=0; gpFell=false; gpWon=false; gpShots=[]; gpFx=[]; gpAmb=[]; gpEvents={}; gpBan=null; gpBanT=0; gpFailT=0; gpFailWhy='';
   gpScoreSet=false; gpEvac=null; gpFenceCut=false; gpWarnT=0; gpTally=null; gpCoT=9;
   gpStats={ spawned:0, beamed:0, beamPts:0, lineKills:0, soldierShots:0, soldierHits:0, atk:{}, dmg:{}, lostAt:[], lostS:0, lostC:0, wounded:0, patched:0, phaseT:[0], failAt:0 };
@@ -1669,8 +1696,7 @@ function drawIsoHUD(mx,my,mw){ ctx.save(); ctx.textAlign='center'; ctx.font='800
   ctx.fillStyle='#ff5d6c'; ctx.fillText(isoX?'PICKUP — FLY INTO THE LIGHT':'ISOLATION  ·  NO BEAM  ·  DODGE + WARBLE', W/2, my-4);
   ctx.fillStyle='#bfefff'; ctx.fillText('DEFLECTED ×'+isoDef+'   (+'+ISO_DEFLECT+' EACH)', W/2, my+16); ctx.restore();
   if(isoX){ var px=isoX, pr=px.r*(1+0.08*Math.sin(t*6)); ctx.save(); ctx.globalCompositeOperation='lighter';
-    var g=ctx.createLinearGradient(0,0,0,px.y); g.addColorStop(0,'rgba(120,255,160,0)'); g.addColorStop(1,'rgba(120,255,160,0.28)'); ctx.fillStyle=g; ctx.fillRect(px.x-pr*0.7,0,pr*1.4,px.y);
-    ctx.strokeStyle='#39ff14'; ctx.lineWidth=3; ctx.globalAlpha=0.6+0.4*Math.sin(t*8); ctx.beginPath(); ctx.ellipse(px.x,px.y,pr,pr*0.5,0,0,6.28); ctx.stroke(); ctx.restore(); } }
+    var g=ctx.createLinearGradient(0,0,0,px.y); g.addColorStop(0,'rgba(120,255,160,0)'); g.addColorStop(1,'rgba(120,255,160,0.28)'); ctx.fillStyle=g; ctx.fillRect(px.x-pr*0.7,0,pr*1.4,px.y); ctx.restore(); } }   // the light shaft IS the exit: no circle
 // THE BONUS / MISSION TITLE CARD (1123): every bonus stage and isolation mission opens on its own card — BONUS STAGE + the title + one
 // line + a sting — for BONUS_CARD seconds over the live field (the sim holds; BEAM skips). Then the stage's bed comes in.
 var BONUS_CARD=3.0, bcT=0, bcHead='', bcTitle='', bcSub='', bcCol='#ffd23f';
@@ -1690,7 +1716,7 @@ function startBonus(bi){
   var crab=(bi%2===1); if(crab){ startClaw(false,0); return; }   // CLAW & ORDER is its own hostile mission now (startClaw) — the hull carries in
   claw=null; mode='bonus'; bonusKind=crab?'crab':'backyard'; clock=0;
   P=newPlayer(); R=newRival(); targets=[]; jets=[]; shots=[]; fx=[]; shake=0; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0;
-  meter=0; stageClock=BONUS_SECONDS*BK; levelLen=BONUS_SECONDS*BK; rolling=false; daveSpawned=true; moSpawned=true; superT=0;
+  meter=0; stageClock=BONUS_SECONDS*BK; levelLen=BONUS_SECONDS*BK; rolling=false; daveSpawned=true; moSpawned=true; superT=superR=0;
   // DAVE'S BACKYARD — still the 20s sweep-for-PERFECT (CLAW & ORDER branched off above). The yard: BACKYARD_SCENE.
   buildScenery([],0,0,[]);                                      // rolls the yard moon + resets the pools; the yard itself is COMPOSED, not dealt
   scenery=BACKYARD_SCENE.map(function(p){ return { x:W*p.x, s:p.s, sc:p.sc||1, d:p.d, fl:!!p.fl }; }); scenery.sort(function(a,b){return a.d-b.d;});
@@ -1703,7 +1729,7 @@ function startBonus(bi){
 // #1 CHAMPION LAP — the calm victory pasture: a sparse peaceful field, no army, high-value herd + Dave hands over the crown.
 function startChampionLap(){ claw=null; mode='bonus'; bonusKind='champ'; clock=0;   // 'champ' -> HUD reads CHAMPION LAP; music falls through to the calm backyard bed
   P=newPlayer(); R=newRival(); targets=[]; jets=[]; shots=[]; fx=[]; shake=0; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0;
-  meter=0; stageClock=BONUS_SECONDS*BK; levelLen=BONUS_SECONDS*BK; rolling=false; daveSpawned=true; moSpawned=true; superT=0;
+  meter=0; stageClock=BONUS_SECONDS*BK; levelLen=BONUS_SECONDS*BK; rolling=false; daveSpawned=true; moSpawned=true; superT=superR=0;
   // #1 CHAMPION LAP — calm victory pasture, layered homesteads (deep house → near house + barn + trees)
   buildScenery([ {s:'it_house_2',d:0.5,sc:0.82}, {s:'tree',d:0.62}, {s:'it_house_10',d:1.0}, {s:'barn',d:0.92}, {s:'tree',d:1.0} ], 0.06, 0.205);
   for(var i=0;i<6;i++) targets.push(lootTarget('cow',300,0.95, W*(0.1+0.8*(i+0.5)/6), false));
@@ -1720,7 +1746,7 @@ function lootTarget(sp,val,h,x,isBoss){
    Joe: "a very hostile bonus level where if you are not careful you can risk or reward." The crab house on the bay is
    mid-feast, and the dock SHOOTS BACK. How it plays (CLAW_LEN 105s, no sweep-for-PERFECT any more):
      THE HOLD    every grab goes into your HOLD, not your score. It is only yours once you BANK it at THE DROP (the
-                 green ring over the water, top-left). The clock running out banks whatever you carry ("LAST CALL").
+                 words over the water, top-left). The clock running out banks whatever you carry ("LAST CALL").
      THE STREAK  grabs chained inside CLAW_CHAIN seconds multiply: x1, x2, x3, x4. A hit, a bank or a gap breaks it —
                  so banking is insurance that COSTS you the streak.
      THE DOCK    a greed meter. Every grab raises it (val/25; the rival's thefts count half), it cools slowly, and a floor
@@ -1773,7 +1799,7 @@ var CLAW_RESTOCK=[ ['crab',300,0.85], ['crab_b',300,0.8], ['bushel',400,0.95], [
 // THE DOCK (scenery, fixed composition — the bay horizon strip + dock ground are drawn by drawBG/drawGround)
 var CLAW_SCENE=[ { s:'fishing_pier', x:0.255, d:0.62 }, { s:'crab_pots', x:0.43, d:0.72, sc:0.62 },
                  { s:'crab_house', x:CLAW_DOOR, d:1.0 }, { s:'crab_pots', x:0.925, d:0.96, sc:0.55 } ];
-var CLAW_DROP={ x:0.065, dy:0.075, r:0.055 };    // the bank ring: x (of W), dy below band().top (of H), r = radius (of W)
+var CLAW_DROP={ x:0.065, dy:0.075, r:0.055 };    // the bank spot (no circle drawn): x (of W), dy below band().top (of H), r = radius (of W)
 var claw=null, clawScore0=0, clawHp0=100, clawFailT=0, clawTally=null, clawSeq=0;
 // THE SEQUELS (1123): the same dock, escalating. shift = the posse comes out that many dock levels EARLIER · cdK = gun reload x ·
 // valK = every platter (and the Bull) worth x · volleyLv = the dock level the OLD BAY BARRAGE starts at · extra = more townsfolk,
@@ -1794,7 +1820,7 @@ function startClaw(fresh,seq){
   clawSeq=clamp(seq|0,0,CLAW_SEQ.length-1); var SQ=CS();
   mode='bonus'; bonusKind='crab'; clock=0; if(fresh===true){ hp=maxHP; }
   P=newPlayer(); R=newRival(); targets=[]; jets=[]; shots=[]; fx=[]; shake=0; truck=null; bandScroll=0; bandScroll2=0; roadScroll=0;
-  meter=0; stageClock=CLAW_LEN; levelLen=CLAW_LEN; rolling=false; daveSpawned=true; moSpawned=true; superT=0;
+  meter=0; stageClock=CLAW_LEN; levelLen=CLAW_LEN; rolling=false; daveSpawned=true; moSpawned=true; superT=superR=0;
   clawScore0=score; clawHp0=hp; clawFailT=0; clawTally=null;
   claw={ hold:0, holdN:0, banked:0, bankN:0, grabs:0, chain:0, lastGrab:-99, best:1, anger:0, lv:0, hits:0, spilled:0, lost:0,
          tel:[], pend:[], fx:[], restockT:0, volleyT:CLAW_VOLLEY_EVERY*0.6, dropT:0, bailT:0, outcome:null,
@@ -1859,7 +1885,7 @@ function clawRivalGrab(tg){
 function clawBank(){
   var n=claw.hold; if(n<=0) return; score+=n; claw.banked+=n; claw.bankN++; claw.st.banks++; claw.hold=0; claw.holdN=0; claw.chain=0;
   if(claw.bullHeld){ claw.bullHeld=false; claw.bullBanked=true; }
-  var d=clawDrop(); addFx(d.x,d.y,'snatch','#39ff14',0.6); fx.push({x:d.x,y:d.y,kind:'pts',col:'#39ff14',t:0,life:1.1,val:n,big:n>=1000});
+  var d=clawDrop(); fx.push({x:d.x,y:d.y,kind:'pts',col:'#39ff14',t:0,life:1.1,val:n,big:n>=1000});
   flash('BANKED  +'+n+'  — STREAK RESET','#39ff14',1.2); sfx('pickup',0.5); }
 // a townie round lands on the player (routed here from hitPlayer, AFTER the warble / invuln checks)
 function clawHit(){
@@ -2168,7 +2194,7 @@ addEventListener('keydown',function(e){
     else if((e.key===' '||e.key==='Enter'||k==='z') && pauseT>0.15){ pauseDo(pauseSel); }
     e.preventDefault(); return; }
   // ---- in play ----
-  if(e.key===' '||k==='z'){ if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } e.preventDefault(); return; }   // P1 BEAM = Z (SPACE kept: menu/coin button + the gamepad synthesizes it)
+  if(e.key===' '||k==='z'){ if(P && P.cut>0) P.re=true; else if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } e.preventDefault(); return; }   // P1 BEAM = Z (SPACE kept: menu/coin button + the gamepad synthesizes it)
   if(k==='escape'||k==='p'){ openPause(); e.preventDefault(); return; }   // ESC / P / the pad's START = PAUSE (Q246; quitting is a menu choice, never one key). Inert on the coin-op cab:  — Escape is inert during play (can't bail/"reset" a run); leave a run only by finishing or dying
   if(k==='r' && soloStage){ launchSel(); return; }           // retry — ONLY a vault single-stage (in a full run/arcade this would zero the score + derail the schedule)
   if(DEV){                                                  // dev/tuning keys — hidden from the cab (add ?dev to the URL to re-enable)
@@ -2186,7 +2212,7 @@ addEventListener('keydown',function(e){
   var d=kn(e); if(d&&!held[d]){ held[d]=true; nf[d]=clock; moveSrc='keys'; e.preventDefault(); }   // WASD/arrows (or a pushed stick, which synthesizes these) take movement back from the mouse
 });
 addEventListener('keyup',function(e){ var k2=e.key&&e.key.toLowerCase();
-  if(e.key===' '||k2==='z'){ planting=false; return; }           // P1 beam release (Z / SPACE)
+  if(e.key===' '||k2==='z'){ planting=false; if(P) P.re=false; return; }           // P1 beam release (Z / SPACE)
   if(k2===';'||k2==='m'){ planting2=false; return; }             // P2 beam release (M / ;)
   var d2=DIR2[k2]; if(d2){ held2[d2]=false; return; }            // P2 move
   var d=kn(e); if(d) held[d]=false; });
@@ -2208,11 +2234,11 @@ if(!STICK){                                                                    /
       if(state==='play' && P && clock>P.warbleCd){ P.warbleU=clock+0.60; P.warbleCd=clock+2.0; planting=false; sfx('warble',0.7); }
       e.preventDefault(); return; }
     if(e.button!==0) return;                                                    // LEFT-CLICK
-    if(state==='play'){ if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } }   // hold to BEAM (plant-and-hold)
+    if(state==='play'){ if(P && P.cut>0) P.re=true; else if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } }   // hold to BEAM (plant-and-hold)
     else { try{ dispatchEvent(new KeyboardEvent('keydown',{key:' '})); }catch(_){} }            // menus/attract/over: click = coin/confirm/launch
     e.preventDefault();
   });
-  cv.addEventListener('mouseup',function(e){ if(e.button===0) planting=false; });               // release = beam off
+  cv.addEventListener('mouseup',function(e){ if(e.button===0){ planting=false; if(P) P.re=false; } });               // release = beam off
   cv.addEventListener('contextmenu',function(e){ e.preventDefault(); });                        // right-click is WARBLE, not the OS menu
   cv.addEventListener('mouseleave',function(){ MOUSE.on=false; });
 }
@@ -2282,7 +2308,7 @@ function pumpRival(dt){   // 2-PLAYER: P2 flies the blue rival (mirror of pumpPl
     if(held2.up   &&clock>=nf2.up   ){ R.ty=clamp(R.ty-STEP,b.top,b.bot);   nf2.up   =(nf2.up   ===clock?clock+delay:nf2.up   )+repeat; }
     if(held2.down &&clock>=nf2.down ){ R.ty=clamp(R.ty+STEP,b.top,b.bot);   nf2.down =(nf2.down ===clock?clock+delay:nf2.down )+repeat; }
   }
-  R.beamOn = planting2 && R.stun<=0 && mode!=='base';
+  R.beamOn = planting2 && R.stun<=0 && !(R.cut>0) && mode!=='base';
   spring(R,R.tx,R.ty,dt);
 }
 function ease01(v){ return v*v*(3-2*v); }   // smoothstep, for traffic that eases in and out of a crawl
@@ -2299,8 +2325,69 @@ var CONTEST_DRAG=0.45, CONTEST_BACKOFF=2.2;
 // P2 silently carried the CPU's 1.4x penalty for every catch.)
 function blueLockMul(){ return twoP ? 1 : (defcon ? 1.1 : 1.4); }
 var PRIZE_BIAS=0.45;   // how much of a head start (in screen widths) a prize is worth to the rival
+/* RULES 1230 — THE CPU SEES WHAT YOU SEE. It used to read every target the instant it existed (the cattle line while it was still
+   off the right edge, a townie the frame he left his doorway), follow live positions every frame and dodge with no delay. Now a
+   target / jet / round counts only after CPU_REACT s on screen, and it re-reads the field every ~CPU_LOOK s: between looks it flies
+   to where the thing WAS. Beaming plants it, as it plants you. It never goes for a catch you are lifting unless it holds a SUPER
+   BEAM, and what it wants no longer depends on who is ahead (no rubber band). */
+function cpuSee(list,dt){ for(var i=0;i<list.length;i++){ var c=list[i]; c.seenT=(!c.gone && !c.hidden && c.x>0 && c.x<W && c.y>0 && c.y<H) ? (c.seenT||0)+dt : 0; } }
+function cpuPick(){ var best=null, bs=1e9, yours=beamHolds(P), steal=supOf(R)&&!supOf(P);
+  for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c.gone||c.hidden||c.protect||c.guarded||c.def.hazardGrab||!(c.seenT>=CPU_REACT)) continue;
+    if(c===yours && !steal) continue;
+    var d=Math.abs(c.x-R.x), pr=d-((c.isMo||c.isBoss||(c.def.val||0)>=2000)?PRIZE_BIAS*W : c===yours?W*0.10 : 0);
+    if(pr<bs){ bs=pr; best=c; } }
+  return best; }
+function cpuHazard(){ var hz=null, hd=1e9, i, o, d;
+  for(i=0;i<jets.length;i++){ o=jets[i]; d=Math.abs(o.x-R.x); if(o.seenT>=CPU_REACT && d<W*0.06 && Math.abs(o.y-R.y)<H*0.13 && d<hd){ hd=d; hz=o; } }
+  for(i=0;i<shots.length;i++){ o=shots[i]; d=Math.abs(o.x-R.x); if(!o.harmless && o.seenT>=CPU_REACT && d<W*0.06 && Math.abs(o.y-R.y)<H*0.11 && d<hd){ hd=d; hz=o; } }
+  if(hz && clock>R.warbleCd && hd<SAUCER_W()*0.6){ R.warbleU=clock+0.60; R.warbleCd=clock+2.0; }
+  return hz; }
+function cpuFly(dt){   // RULES 1230 (the old brain is below, ?rules=old)
+  var b=band(), RANGE=W*0.05, dx=R.tx, dy=R.ty, hz=cpuHazard();
+  R.lookT=(R.lookT||0)-dt;
+  if(hz){ R.beamOn=false; R.lookT=0;
+    dx=clamp(R.x+(hz.x>=R.x?-1:1)*W*0.18, W*0.05, W*0.95); dy=clamp(R.y+(hz.y>=R.y?-1:1)*H*0.12, b.top, b.bot); }
+  else if(R.beamOn && beamHolds(R)){ /* lifting: planted until the catch is in */ }
+  else { if(R.lookT<=0){ R.lookT=CPU_LOOK*rnd(0.8,1.3); R.want=cpuPick(); if(R.want){ R.aimX=R.want.x; R.aimY=R.want.y; } R.beamOn=false; }
+    if(R.want){ if(Math.abs(R.aimX-R.x)<RANGE) R.beamOn=!(R.cut>0);
+      if(!R.beamOn){ dx=clamp(R.aimX,W*0.05,W*0.95); dy=clamp(R.aimY-H*0.17,b.top,b.bot); } }
+    else { R.beamOn=false; dx=R.x; dy=(b.top+b.bot)/2; } }
+  var vx=(defcon?292:270)*dt, vy=(defcon?360:330)*dt;
+  R.tx+=clamp(dx-R.tx,-vx,vx); R.ty+=clamp(dy-R.ty,-vy,vy);
+  spring(R,R.tx,R.ty,dt); emitBubbles(R,'#3cc8ff',dt); R.bank+=(clamp(R.vx/200,-1,1)-R.bank)*Math.min(1,7*dt); }
+/* RULES 1230 — ONE BEAM, TWO SHIPS. Same reach, same pull, same claim for you, the CPU and P2 (the CPU's 1.4x slower lift is gone).
+   A target being lifted belongs to the ship lifting it: an ordinary beam cannot take it or slow it. Only a SUPER BEAM can, unless
+   the other ship has one too; the steal keeps half the lift and stuns the robbed ship for STEAL_STUN s. */
+function beamLit(o){ return !!o && mode!=='base' && o.stun<=0 && !(o.cut>0) && (o===P?planting:!!o.beamOn); }
+function beamHolds(o){ var c=o&&o.lock; return (c && !c.gone && !c.hidden && c.lock>0 && c.owner===(o===P?1:2) && beamLit(o)) ? c : null; }
+function beamPick(o,mine,theirs){ var reach=W*(supOf(o)?SUPER_GRAB:BEAM_GRAB), best=null, bd=reach, rob=supOf(o)&&!supOf(o===P?R:P), blocked=null; o.late=null;
+  if(!beamLit(o)) return null;
+  if(mine && Math.abs(mine.x-o.x)<reach && o.y<mine.y) return mine;          // your lift stays yours: a cow walking under the beam cannot swap itself in
+  for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c.gone||c.hidden||c.protect||(o===R&&c.guarded)) continue;
+    var d=Math.abs(c.x-o.x); if(d>=bd||o.y>=c.y) continue; if(c===theirs && !rob){ blocked=c; continue; } bd=d; best=c; }
+  if(!best) o.late=blocked;                                                 // the drawn beam fizzles out under a catch it cannot take
+  return best; }
+function beamPull(o,c,dt){ var who=o===P?1:2; if(c.owner!==who && c.lock>0) c.lock*=0.5;
+  c.owner=who; o.lock=c; c.lifting=true; c.lock=clamp(c.lock+dt/c.def.lock*(supOf(o)?2:1),0,1); if(c.lock>=1) abduct(c,who); }
+function fairBeams(dt){ var ph=beamHolds(P), rh=beamHolds(R), a=beamPick(P,ph,rh), b=R?beamPick(R,rh,ph):null;
+  if(a && a===b){                                                           // both beams on one target
+    if(ph===a) robbed(P,b); else if(rh===a) robbed(R,a);
+    else { var da=Math.abs(a.x-P.x), db=Math.abs(b.x-R.x); if(da<db || (da===db && chance(0.5))) b=null; else a=null; }   // nobody has it yet: the nearer beam takes it
+    if(ph && ph===b) a=null; else if(rh && rh===a) b=null; }
+  P.lock=null; if(R) R.lock=null;
+  if(a) beamPull(P,a,dt); if(b && !b.gone) beamPull(R,b,dt); }
+var BEAMN={ bonk:0, cutP:0, cutR:0, robP:0, robR:0, supP:0, supR:0 };   // counts for the dev battery (tools/beam_battery_1230.mjs)
+function robbed(o,c){ if(o===P) BEAMN.robP++; else BEAMN.robR++;
+  o.stun=Math.max(o.stun,STEAL_STUN); if(o===R) R.beamOn=false; addFx(o.x,o.y,'emp',o===P?'#3cc8ff':'#39ff14',0.5); shake=Math.max(shake,8); sfx('denied',0.5);
+  flash(o===P?(twoP?'P2':'RIVAL')+' SUPER BEAM STOLE IT':'SUPER BEAM STEAL',o===P?'#3cc8ff':'#ffd23f',1.1); }
+function bonkCut(){ var pl=beamLit(P), rl=beamLit(R); if(pl){ P.cut=BEAM_CUT; P.re=true; planting=false; P.lock=null; } if(rl){ R.cut=BEAM_CUT; R.beamOn=false; R.lock=null; R.lookT=0; }
+  if(pl||rl) flash('BONK — BEAM CUT','#ffd27a',0.6); }
 function updateRival(dt){
   if(!R || mode==='base') return;
+  if(FAIR){ cpuSee(targets,dt); cpuSee(jets,dt); cpuSee(shots,dt);
+    if(R.invuln>0) R.invuln-=dt;
+    if(R.stun>0){ R.stun-=dt; R.beamOn=false; R.lookT=0; spring(R,R.x,R.y,dt); return; }
+    cpuFly(dt); return; }
   if(R.invuln>0) R.invuln-=dt;
   if(R.stun>0){ R.stun-=dt; R.beamOn=false; spring(R,R.x,R.y,dt); return; }   // knocked — coasts, can't act
   var b=band(), behind = rivalScore<=score, RANGE=W*0.05;
@@ -2319,6 +2406,7 @@ function updateRival(dt){
     // the race to her. Still a priority, no longer a guarantee.
     var pr = (c.isMo||c.isBoss||(c.def.val||0)>=2000)? d-PRIZE_BIAS*W : (contest? d-W*0.03 : d);
     if(pr<wbest){ wbest=pr; want=c; } }
+  R.want=want;
   // 2) DODGE: nearest jet about to land / live shot in our lane
   var hz=null, hd=1e9;
   for(var j=0;j<jets.length;j++){ var je=jets[j]; if(Math.abs(je.x-R.x)<W*0.06 && Math.abs(je.y-R.y)<H*0.13){ var d=Math.abs(je.x-R.x); if(d<hd){hd=d;hz=je;} } }
@@ -2396,9 +2484,10 @@ function abduct(tg,who){
     flash(isR?'RIVAL GOT '+who:who+'! +'+tg.def.val, isR?'#7fb0ff':'#ffd23f',1.4);
     if(!isR) sayLater(pick(tg.sprite==='drl_g'?DRL_CAUGHT_BARKS:DAVE_CAUGHT_BARKS),'#ffd23f',0.9); }
   else if(!isR && tg.def.meter<0){                                  // BRISKET: cools the meter AND charges the SUPER BEAM
-    if(++briskN>=SUPER_EVERY){ briskN=0; superT=SUPER_SECS; flash('★ SUPER BEAM ★','#ffd23f',1.5); sfx('brisket',0.55); }
+    if(++briskN>=SUPER_EVERY){ briskN=0; superT=SUPER_SECS; BEAMN.supP++; flash('★ SUPER BEAM ★','#ffd23f',1.5); sfx('brisket',0.55); }
     else flash(level>=1?pick(DAVE_OUTRAGE_BARKS):'BRISKET — COOLED', level>=1?'#ffd23f':'#9affc0',1.0);
   }
+  else if(isR && FAIR && tg.def.meter<0 && ++briskR>=SUPER_EVERY){ briskR=0; superR=SUPER_SECS; BEAMN.supR++; flash('★ '+(twoP?'P2':'RIVAL')+' SUPER BEAM ★','#3cc8ff',1.5); sfx('brisket',0.45); }   // RULES 1230: two briskets arm the blue ship too
   if(tg.def.selfstun){ sh.stun=Math.max(sh.stun,0.5); if(!isR) flash((tg.kind==='soldier'?'SOLDIER':'FARMER')+' GOT YOU','#ff9d3a',0.8); }
   if(tg.kind==='loot' && !isR && !_claw){ flash((tg.isBoss?bossName(tg.sprite)+'!  +':'+')+tg.def.val, tg.isBoss?'#ffd23f':'#9affc0', tg.isBoss?1.2:0.6); }
   if(tg.kind==='gnome' && mode==='gunpowder' && gpStats && !isR){ gpStats.beamed++; gpStats.beamPts+=tg.def.val; }   // the beam's tally (soldier kills pay nothing)
@@ -2468,7 +2557,9 @@ function update(dt){
   while(score>=nextExtra && lives<99){ lives++; nextExtra+=EXTRA_LIFE; flash('★ EXTRA SHIP ★','#39ff14',1.5); sfx('pickup',0.55); }   // arcade extra-life reward
   clock+=dt; stageClock-=dt; if(msgT>0)msgT-=dt; if(shake>0)shake-=dt*40;
   if(pendBarkAt>0 && clock>=pendBarkAt){ pendBarkAt=0; flash(pendBark,pendBarkCol,1.8); }   // deferred barks (Dave answers, round-start hollers)
-  if(P.stun>0)P.stun-=dt; if(P.invuln>0)P.invuln-=dt; if(superT>0)superT-=dt;
+  if(P.stun>0)P.stun-=dt; if(P.invuln>0)P.invuln-=dt; if(superT>0)superT-=dt; if(superR>0)superR-=dt;
+  if(R && R.cut>0) R.cut-=dt;
+  if(P.cut>0){ P.cut-=dt; if(planting){ P.re=true; planting=false; } if(P.cut<=0 && P.re){ P.re=false; planting=true; } }   // a bonk holds your beam dark, then a button still held relights it
   var stg=stageOf(), L=LEVELS[level], elapsed=levelLen-stageClock;
   var aaHot = mode==='base' || (mode==='campaign' && L && L.aa);   // AA + jets hot from t=0 (THE BELTWAY / OUTSKIRTS)
   var ons = onslaughtMap();                                        // this map gets the heightened (RED) military response?
@@ -2550,9 +2641,10 @@ function update(dt){
         var sd2=(P.x<=R.x)?1:-1, wx0=P.x; P.x=clamp(R.x+sd2*near,W*0.05,W*0.95); P.tx=P.x; smearFx('p1',wx0,P.y,P.x,P.y,SAUCER_W());
         R.x=clamp(R.x-sd2*near*0.5,W*0.05,W*0.95); addFx(P.x,P.y,'snatch','#9affc0',0.3);
       } else if(!warblingS(R)){                         // no warble -> rebound apart, NO stun (no-damage bonk)
-        var mid=(P.x+R.x)/2, s3=(P.x<=R.x)?1:-1;
+        var mid=(P.x+R.x)/2, s3=(P.x<=R.x)?1:-1; BEAMN.bonk++; if(beamLit(P)) BEAMN.cutP++; if(FAIR && beamLit(R)) BEAMN.cutR++;
         var bx0=P.x, rx0=R.x; P.x=clamp(mid-s3*near,W*0.05,W*0.95); P.tx=P.x; R.x=clamp(mid+s3*near,W*0.05,W*0.95); smearFx('p1',bx0,P.y,P.x,P.y,SAUCER_W()); smearFx('p2',rx0,R.y,R.x,R.y,SAUCER_W());
-        planting=false; addFx(mid,(P.y+R.y)/2,'spark','#ffd27a',0.25); sfxT('hit',0.4,0.3);
+        if(FAIR){ R.tx=R.x; bonkCut(); } else planting=false;      // RULES 1230: the ram cuts whichever beam was lit (it used to cut only yours)
+        addFx(mid,(P.y+R.y)/2,'spark','#ffd27a',0.25); sfxT('hit',0.4,0.3);
       }
     }
     var bw=SAUCER_W()*0.42;                             // beam-column half-width
@@ -2568,10 +2660,11 @@ function update(dt){
     var pHold = !!(P.lock && P.lock.lock>0 && !P.lock.gone);
     var rHold = !!(R.lock && R.lock.lock>0 && !R.lock.gone);
     if(R.beamOn && !warbling() && !pHold && Math.abs(P.x-R.x)<bw && P.y>R.y-vg){ P.x=(P.x<=R.x)?clamp(R.x-bw,W*0.05,W*0.95):clamp(R.x+bw,W*0.05,W*0.95); P.tx=P.x; }
-    if(planting && !warblingS(R) && !rHold && Math.abs(R.x-P.x)<bw && R.y>P.y-vg){ R.x=(R.x<=P.x)?clamp(P.x-bw,W*0.05,W*0.95):clamp(P.x+bw,W*0.05,W*0.95); }
+    if(planting && !warblingS(R) && !rHold && Math.abs(R.x-P.x)<bw && R.y>P.y-vg){ R.x=(R.x<=P.x)?clamp(P.x-bw,W*0.05,W*0.95):clamp(P.x+bw,W*0.05,W*0.95); if(FAIR) R.tx=R.x; }
   }
 
   /* beam / abduction (no beaming in base) — player (1) vs the blue rival (2): crossed beams cancel, a steal halves the lock */
+  if(FAIR) fairBeams(dt); else {
   P.lock=null; if(R) R.lock=null;
   var pT=-1, rT=-1;
   if(planting && P.stun<=0 && mode!=='base'){
@@ -2599,7 +2692,7 @@ function update(dt){
       tg.lock=clamp(tg.lock+dt/tg.def.lock*(superT>0?2:1),0,1); tg.lifting=true; if(tg.lock>=1) abduct(tg,1); }   // SUPER BEAM locks 2x faster
     if(rT>=0){ var tg=targets[rT]; if(tg.owner===1 && tg.lock>0) tg.lock*=0.5; tg.owner=2; R.lock=tg;
       tg.lock=clamp(tg.lock+dt/(tg.def.lock*blueLockMul()),0,1); tg.lifting=true; if(tg.lock>=1) abduct(tg,2); }   // CPU: 1.4x slower (1.1x on DEFCON) so it is beatable. HUMAN P2: parity with P1.
-  }
+  } }
   for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c!==P.lock && (!R||c!==R.lock) && c.lock>0){ c.lock=Math.max(0,c.lock-dt*1.5); if(c.lock<=0){ c.lifting=false; c.owner=0; } } }
 
   /* targets move + shoot */
@@ -2614,7 +2707,7 @@ function update(dt){
       if(mode==='campaign' && LEVELS[level] && LEVELS[level].aa && (nk==='cow'||nk==='person') && Math.random()<0.28){ c.hidden=true; c.hideT=rnd(1.5,3); } } continue; }
     if(c.hideT!==undefined && !c.lifting){ c.hideT-=dt; if(c.hideT<=0){ c.hidden=!c.hidden; c.hideT=c.hidden?rnd(2,3.2):rnd(3,4.5); } }   // hide & emerge cycle (military levels)
     if(c.hidden){ c.y=groundY(); continue; }                                            // tucked in cover -> drawn as a bush, not lockable, doesn't shoot
-    if(c.lifting && c.lock>0){ var sh=(c.owner===2&&R)?R:P; c.x += (sh.x-c.x)*Math.min(1,dt*6);          // slide into the OWNER's beam column (player or rival)
+    if(c.lifting && c.lock>0){ var sh=(c.owner===2&&R)?R:P; if(!FAIR || sh.lock===c) c.x += (sh.x-c.x)*Math.min(1,dt*6);          // slide into the OWNER's beam column (player or rival)
       c.y = groundY() - (groundY()-(sh.y+SAUCER_W()*0.18))*c.lock; }
     else if(c.script){ c.y=groundY(); }
     else { c.y=groundY(); c.x += c.dir*c.def.wander*dt; if((c.x<W*0.05&&c.dir<0&&!rolling)||(c.x>W*0.95&&c.dir>0))c.dir*=-1; }   // (1123) during THE RUN they leave off the left edge (rideGround brings them round)
@@ -3070,7 +3163,7 @@ function drawCabBoot(){
   }
   ctx.textAlign='center';
   ctx.globalAlpha=clamp((bootT-0.6)*1.2,0,1); ctx.fillStyle=CAB_ACCENT; ctx.font='900 '+clamp(W*0.028,20,34)+'px system-ui';
-  ctx.shadowColor=ARCADE?'#1f8a14':'#ff2b3a'; ctx.shadowBlur=20; ctx.fillText(ARCADE?'▌ HYSCORE FOREST':OG?"▌ COLEMAN'S ORIGINAL":'▌ BLACKSITE', cx, H*0.90); ctx.shadowBlur=0;
+  ctx.shadowColor=ARCADE?'#1f8a14':'#ff2b3a'; ctx.shadowBlur=20; ctx.fillText(ARCADE?'▌ HYSCORE FOREST':'▌ BLACKSITE', cx, H*0.90); ctx.shadowBlur=0;
   ctx.globalAlpha=clamp((bootT-1.4)*1.3,0,0.7); ctx.fillStyle=ARCADE?'#8fd6a6':'#9c89c4'; ctx.font='700 12px ui-monospace,Menlo,Consolas,monospace';
   ctx.fillText(ARCADE?'25¢ PER PLAY':OG?'your cabinet · everything unlocked':'', cx, H*0.95); ctx.globalAlpha=1;
 }
@@ -3213,7 +3306,7 @@ function drawSelect(){
   if(ok('suck_logo')) drawImg('suck_logo',W/2,H*0.15,Math.min(W*0.40,420),0,1);
   else { ctx.fillStyle='#39ff14'; ctx.font='900 '+clamp(W*0.06,40,80)+'px system-ui'; ctx.fillText('SUCK UP',W/2,H*0.15); }
   ctx.fillStyle='#ff5d6c'; ctx.font='800 13px ui-monospace,Menlo,Consolas,monospace';
-  ctx.fillText(OG?"▌ COLEMAN'S ORIGINAL SUCK-UP · BLACKSITE — EVERYTHING UNLOCKED":'▌ CHEATS VAULT · BLACKSITE — LEVEL SELECT', W/2, H*0.26);
+  ctx.fillText(OG?'▌ BLACKSITE — LEVEL SELECT · EVERYTHING UNLOCKED':'▌ CHEATS VAULT · BLACKSITE — LEVEL SELECT', W/2, H*0.26);
   var n=MENU.length, gap=Math.min(34,(H*0.58)/n), top=H*0.32, fs=clamp(W*0.015,14,20), bw=Math.min(W*0.46,500);
   for(var i=0;i<n;i++){ var m=MENU[i], y=top+i*gap, on=i===sel, lock=m.kind==='locked', hdr=m.kind==='header';
     var lbl=m.label, col= on? m.col : '#6f9a80';
@@ -3593,11 +3686,12 @@ function bmTex(rgb){ var k=rgb.join(); if(BMT[k]) return BMT[k];   // the CLEAN 
       var a=clamp(0.85*core+0.26*shell,0,1)*va*bmSS(1,0.80,u), wt=core*0.85, i=(y*tw+x)*4;
       d[i]=rgb[0]+(255-rgb[0])*wt; d[i+1]=rgb[1]+(255-rgb[1])*wt; d[i+2]=rgb[2]+(255-rgb[2])*wt; d[i+3]=Math.round(a*255); } }
   g.putImageData(id,0,0); return (BMT[k]=c); }
-function bmPick(o){ var isP=(o===P), bd=(isP&&superT>0)?W*SUPER_GRAB:W*BEAM_GRAB, best=-1;   // pure re-read of update()'s lock pick
+function bmPick(o){ var isP=(o===P), bd=supOf(o)?W*SUPER_GRAB:W*BEAM_GRAB, best=-1;   // pure re-read of update()'s lock pick
   for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c.gone||c.hidden||c.protect||(!isP&&c.guarded)) continue; var dx=Math.abs(c.x-o.x); if(dx<bd && o.y<c.y){ bd=dx; best=i; } }
   return best; }
 function bmContest(o){   // CROSSED BEAMS: the established claim holds, the late beam gains nothing (owner 0 = a dead heat, both starve)
   if(!P||!R||mode==='base'||(o!==P&&o!==R)) return null; if(!(planting&&P.stun<=0) || !(R.beamOn&&R.stun<=0)) return null;
+  if(FAIR){ var lt=o.late, ot=o===P?R:P; return lt ? { tg:lt, late:true, over:false } : (ot.late && ot.late===o.lock) ? { tg:ot.late, late:false, over:false } : null; }
   var pT=bmPick(P); if(pT<0 || pT!==bmPick(R)) return null; var tg=targets[pT], own=tg.owner===1?P:tg.owner===2?R:null;
   return { tg:tg, late:own!==o, over:false }; }
 function beamMid(o, beamOn, sp, op){
@@ -3607,7 +3701,7 @@ function beamMid(o, beamOn, sp, op){
   var grow=act?bmSS(0,BM.grow,r.on):1, drop=act?0:clamp(r.off/BM.drop,0,1);
   if(!act && (drop>=1 || r.on<=0)) return;
   var w=SAUCER_W(), gy=(op.gy!=null?op.gy:groundY()+8), belly=o.y+w*0.16, full=Math.max(1,gy-belly);
-  var sup=!demo && o===P && superT>0, kind=sup?'super':(sp==='beam2'||o===R)?'blue':'green', rgb=BMC[kind], rs=rgb.join(',');
+  var sup=!demo && supOf(o), kind=(sup&&o===P)?'super':(sp==='beam2'||o===R)?'blue':'green', rgb=BMC[kind], rs=rgb.join(',');
   var supK=sup?SUPER_GRAB/BEAM_GRAB:1, rC=W*(sup?SUPER_GRAB:BEAM_GRAB), low=bmLow();
   var cs=demo?null:(op.cs!==undefined?op.cs:bmContest(o)), late=!!(cs&&cs.late), over=!!(cs&&cs.over);
   var lk=demo?0.6:((o.lock&&!o.lock.gone&&!late)?clamp(o.lock.lock||0,0,1):0);
@@ -3717,7 +3811,7 @@ function drawShip(o,pre,wpre,beamSp,beamOn,gcol){
   var w=SAUCER_W(), gy=groundY()+8, belly=o.y+w*0.16;
   if(BEAMMID) beamMid(o,beamOn,beamSp);                                  // THE BEAM 1119 (middle ground, above); ?beam=old = the art beam below
   else if(beamOn && o.stun<=0 && mode!=='base'){
-    var sup=(o===P && superT>0);                                          // SUPER BEAM: wider + brighter (lighter blend, double pass)
+    var sup=supOf(o);                                          // SUPER BEAM: wider + brighter (lighter blend, double pass)
     if(ok(beamSp)){ var bm=IMG[beamSp], bw=2*funnelHalf(o,gy)*(sup?SUPER_GRAB/BEAM_GRAB:1)/(BEAM_FOOT[beamSp]||0.94); ctx.save(); ctx.globalAlpha=sup?0.95:.82; if(sup) ctx.globalCompositeOperation='lighter'; ctx.drawImage(bm,o.x-bw/2,belly,bw,gy-belly); if(sup){ ctx.globalAlpha=0.5; ctx.drawImage(bm,o.x-bw/2,belly,bw,gy-belly); } ctx.restore(); }
     var ringSp = pre==='p2'?'impact_b':'impact_g';                          // cyan rival / green player ground-contact ring
     if(!drawImg(ringSp,o.x,gy-w*0.12,w*1.5,0,0.9) && ok('ring')) drawImg('ring',o.x,gy,w*0.95,0,0.85);
@@ -4017,13 +4111,8 @@ function clawDrawWorld(){
 function clawDrawFront(){
   if(!claw) return;
   var i, d=clawDrop(), pulse=0.5+0.5*Math.sin(t*5);
-  // THE DROP — the bank ring over the water
-  ctx.save(); ctx.globalCompositeOperation='lighter';
-  var on=claw.hold>0, col=on?'57,255,20':'120,200,150', rr=d.r*(0.92+0.08*pulse);
-  var dg=ctx.createRadialGradient(d.x,d.y,0,d.x,d.y,rr*1.5); dg.addColorStop(0,'rgba('+col+','+(on?0.20:0.08)+')'); dg.addColorStop(1,'rgba('+col+',0)');
-  ctx.fillStyle=dg; ctx.beginPath(); ctx.arc(d.x,d.y,rr*1.5,0,6.28); ctx.fill();
-  ctx.strokeStyle='rgba('+col+','+(on?0.85:0.35)+')'; ctx.lineWidth=on?3:2; ctx.setLineDash(on?[]:[6,6]); ctx.beginPath(); ctx.arc(d.x,d.y,rr,0,6.28); ctx.stroke(); ctx.setLineDash([]);
-  ctx.restore();
+  // THE DROP — words only, NO circle (Joe 30 Dec, his nephew's playtest). tools/web_check.mjs fails if a ring comes back here.
+  var on=claw.hold>0;
   ctx.textAlign='center'; ctx.font='800 '+clamp(W*0.009,10,13)+'px ui-monospace,Menlo,Consolas,monospace'; ctx.fillStyle=on?'#39ff14':'rgba(160,220,180,0.7)';
   ctx.fillText(on?'BANK HERE':'THE DROP', d.x, d.y+4);
   if(claw.bailT>0 || claw.dropT>0.5){ ctx.fillStyle='#ffd23f'; ctx.font='800 '+clamp(W*0.010,11,14)+'px ui-monospace,Menlo,Consolas,monospace';
@@ -4040,7 +4129,7 @@ function clawDrawFront(){
     var c=e.who, hh=H*c.drawH*zdS(c), top=groundY()+6+zdY(c)-hh-6, red=e.volley||p>0.7;
     ctx.save(); ctx.globalAlpha=0.18+0.45*p; ctx.strokeStyle=red?'#ff5d6c':'#ffd23f'; ctx.lineWidth=1.5; ctx.setLineDash([4,6]);
     ctx.beginPath(); ctx.moveTo(e.mx,e.my); ctx.lineTo(e.mx+(e.ax-e.mx)*(0.25+0.75*p), e.my+(e.ay-e.my)*(0.25+0.75*p)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.globalAlpha=0.3+0.5*p; ctx.beginPath(); ctx.arc(e.ax,e.ay,SAUCER_W()*0.20*(1.4-0.4*p),0,6.28); ctx.stroke(); ctx.restore();
+    ctx.restore();   // (no loading circle at the aim point: the "!" + the growing line + the muzzle glint are the telegraph)
     glow(e.mx,e.my,3+7*p,red?'rgba(255,93,108,0.9)':'rgba(255,226,140,0.9)');
     ctx.textAlign='center'; ctx.font='900 '+Math.round(14+8*p)+'px system-ui'; ctx.fillStyle=blink?(red?'#ff5d6c':'#ffd23f'):'#ffffff';
     ctx.lineWidth=3; ctx.strokeStyle='rgba(0,0,0,0.6)'; ctx.strokeText(e.volley?'!!':'!', c.x, top); ctx.fillText(e.volley?'!!':'!', c.x, top); }
@@ -4124,7 +4213,7 @@ function drawHUD(){
   ctx.textAlign='left';
   if(R || mode==='bonus'){                                          // 2-UFO scoreboard — most sucked up wins
     ctx.fillStyle='#39ff14'; ctx.font='800 22px system-ui'; ctx.fillText((twoP?'P1':'YOU')+'  '+score, 22, 36);
-    ctx.fillStyle='#3cc8ff'; ctx.font='800 15px system-ui'; ctx.fillText((twoP?'P2':'RIVAL')+'  '+rivalScore, 22, 56);
+    ctx.fillStyle='#3cc8ff'; ctx.font='800 15px system-ui'; ctx.fillText((twoP?'P2':'RIVAL')+'  '+rivalScore+(superR>0?'   ★ SUPER BEAM':''), 22, 56);
     ctx.fillStyle = score>=rivalScore?'#39ff14':'#3cc8ff'; ctx.font='800 11px ui-monospace,Menlo,Consolas,monospace';
     ctx.fillText(score>=rivalScore?'▲ LEADING':'▼ BEHIND', 22, 72);
   } else { ctx.fillStyle='#dff7e4'; ctx.font='800 22px system-ui'; ctx.fillText('SCORE  '+score, 22, 36); }
@@ -4202,7 +4291,7 @@ function overlay(title,sub,col){
   if(state==='clear' && mode==='campaign' && fieldMax>0){ var pc=Math.round(100*fieldYou/fieldMax);   // (1123) a solo stage clear shows the field split too
     ctx.fillStyle=perfectField?'#ffd23f':pc>=50?'#39ff14':'#ff9d3a'; ctx.font='800 22px ui-monospace,Menlo,Consolas,monospace';
     ctx.fillText('YOU TOOK '+fieldYou+' OF '+fieldMax+'  ·  '+pc+'%'+(perfectField?'  ★ PERFECT FIELD +'+PERFECT_FIELD:''),W/2,H*0.40+154);
-    ctx.fillStyle='#6f8aa0'; ctx.font='700 14px ui-monospace,Menlo,Consolas,monospace'; ctx.fillText('RIVAL TOOK '+fieldRival+'  ·  FIELD '+'ABC'.charAt(scrVar)+(formGot>=FORMATIONS[level].n?'  ·  ★ FORMATION':''),W/2,H*0.40+180); }
+    ctx.fillStyle='#6f8aa0'; ctx.font='700 14px ui-monospace,Menlo,Consolas,monospace'; ctx.fillText('RIVAL TOOK '+fieldRival+(scrVar<0?'':'  ·  ')+fieldTag()+(formGot>=FORMATIONS[level].n?'  ·  ★ FORMATION':''),W/2,H*0.40+180); }
 }
 // STAGE-CLEAR CARD — the "where you're at" beat between campaign segments (drawn over the frozen field).
 function drawResult(){
@@ -4225,7 +4314,7 @@ function drawResult(){
   if(resKind==='round' && fieldMax>0){ var pc=Math.round(100*fieldYou/fieldMax);   // (1123) the fixed field: what you took of what there was
     row('YOU TOOK '+fieldYou+' OF '+fieldMax, pc+'%'+(perfectField?'  ★ PERFECT FIELD +'+PERFECT_FIELD:''), perfectField?'#ffd23f':pc>=50?'#39ff14':'#ff9d3a');
     if(R) row('RIVAL TOOK', ''+fieldRival, '#3cc8ff');
-    ctx.save(); ctx.textAlign='right'; ctx.fillStyle='#6f8aa0'; ctx.font='700 '+clamp(W*0.012,10,13)+'px ui-monospace,Menlo,Consolas,monospace'; ctx.fillText('FIELD '+'ABC'.charAt(scrVar)+(formGot>=FORMATIONS[level].n?'  ·  ★ FORMATION':''), rx, H*0.24+clamp(W*0.032,22,36)+22); ctx.restore(); }
+    ctx.save(); ctx.textAlign='right'; ctx.fillStyle='#6f8aa0'; ctx.font='700 '+clamp(W*0.012,10,13)+'px ui-monospace,Menlo,Consolas,monospace'; ctx.fillText(fieldTag()+(formGot>=FORMATIONS[level].n?'  ·  ★ FORMATION':''), rx, H*0.24+clamp(W*0.032,22,36)+22); ctx.restore(); }
   if(showRival){ row(twoP?'P1 SCORE':'YOUR SCORE', ''+score, '#39ff14'); row(twoP?'P2 SCORE':'RIVAL SCORE', ''+rivalScore, '#3cc8ff'); }
   else row('SCORE', ''+score, '#dff7e4');
   var shipStr = lives>6 ? ('◆ ×'+lives) : (function(){ var s=''; for(var h=0;h<Math.max(0,lives);h++) s+='◆ '; return s.trim()||'—'; })();
@@ -4428,8 +4517,30 @@ function runSelftest1123(){ var R0=[], A0=AUDIO_ON; AUDIO_ON=false;
     fresh(0); var b=band(), c=cow(W*0.3); P.x=P.tx=c.x; P.y=P.ty=b.top+40; planting=true; R.x=R.tx=W*0.75; R.y=R.ty=b.top+40; R.invuln=0; var s0n=shots.length, fired=false;
     for(var k=0;k<600;k++){ stepN(1); if(c.gone){ c=cow(W*0.3); } for(var q=0;q<shots.length;q++) if(shots[q].kind==='zap') fired=true; for(var q2=0;q2<fx.length;q2++) if(fx[q2].kind==='rtel') fired=true; }
     ok('the rival never shoots at you (10 s side by side, no charge, no bolt)', !fired && typeof rivalFireStep==='undefined' && typeof zapPlayer==='undefined', 'fired '+fired);
+    if(!FAIR){
     fresh(0); c=cow(W*0.5); c.owner=1; c.lock=0.6; c.lifting=true; P.x=P.tx=W*0.15; P.y=P.ty=b.top+40; planting=false; P.lock=null; R.x=R.tx=c.x; R.y=R.ty=clamp(c.y-H*0.17,b.top,b.bot); still(); stepN(1);
     ok('the rival steals a catch off you (a steal halves the lift, as before 1123)', c.owner===2 && c.lock<0.4, 'owner '+c.owner+' lock '+c.lock.toFixed(2));
+    } else {   // RULES 1230 (Joe 30 Dec): one beam for both ships · only a SUPER steals (+ a stun) · a bonk cuts the beam · spawns are dealt
+      function duo(){ fresh(0); c=cow(W*0.5); P.x=P.tx=W*0.5-4; P.y=P.ty=b.top+90; R.x=R.tx=W*0.5+4; R.y=R.ty=b.top+90; P.warbleU=clock+99; R.warbleU=clock+99; R.warbleCd=clock+999; twoP=true; }   // twoP: the beams alone, no CPU brain; warbling: no shoves
+      function off2(){ twoP=false; planting2=false; planting=false; }
+      var tm=[]; for(var w3=0;w3<2;w3++){ duo(); planting=!w3; planting2=!!w3; for(var k=0;k<200 && !c.gone;k++) stepN(1); tm.push(k); }
+      ok('1230: you and the blue ship lift at the same speed', tm[0]===tm[1] && tm[0]<70, tm.join(' v ')+' frames');
+      var kept=[], took=[], stn=[]; for(var w3=0;w3<2;w3++){ duo(); planting=!w3; planting2=!!w3; stepN(20); planting=planting2=true; stepN(25); kept.push(c.owner===w3+1 && !P.stun && !R.stun);
+        duo(); planting=!w3; planting2=!!w3; stepN(30); if(w3) superT=5; else superR=5; planting=planting2=true; stepN(2); took.push(c.owner===2-w3); stn.push((w3?R:P).stun>0.5 && (w3?P:R).stun<=0); }
+      ok('1230: an ordinary beam cannot take a catch being lifted (both ways)', kept[0]&&kept[1], kept.join());
+      ok('1230: a SUPER BEAM takes it and stuns the ship it robbed (both ways)', took[0]&&took[1]&&stn[0]&&stn[1], took.join()+' stun '+stn.join());
+      duo(); planting2=false; superT=superR=5; planting=true; stepN(10); planting2=true; stepN(5); ok('1230: SUPER v SUPER: the first claim holds', c.owner===1 && !P.stun, 'owner '+c.owner);
+      var cuts=[]; for(var w3=0;w3<2;w3++){ duo(); planting=!w3; planting2=!!w3; stepN(20); var L0=c.lock; P.warbleU=R.warbleU=-9; if(w3) P.x=P.tx=R.x-SAUCER_W()*0.5; else R.x=R.tx=P.x+SAUCER_W()*0.5; var hB=hp; stepN(12); cuts.push(L0>0.2 && c.lock<L0 && !beamLit(w3?R:P) && hp===hB && R.hp===100); planting2=!!w3; P.x=P.tx=w3?W*0.1:P.x; stepN(50); cuts.push(beamLit(w3?R:P)); }
+      ok('1230: a BONK cuts the beam and drops the catch, no damage; a held button relights it (both ways)', cuts.every(Boolean), cuts.join());
+      off2(); fresh(0); for(var k=0;k<2;k++) abduct({kind:'brisket',def:TARGETKINDS.brisket,sprite:'brisket',x:R.x,y:R.y},2); ok('1230: two briskets arm the blue ship\'s SUPER BEAM too', superR>0 && superT<=0); superR=0;
+      fresh(0); var c9=cow(W*1.05); c9.script=true; c9.form=true; R.x=R.tx=W*0.4; still(); var seen9=0; for(var k=0;k<60;k++){ c9.x=W*1.05; c9.gone=false; cpuSee(targets,1/60); if(cpuPick()) seen9++; } c9.x=W*0.9; cpuSee(targets,1/60); var soon=!!cpuPick(); for(var k=0;k<30;k++) cpuSee(targets,1/60);
+      ok('1230: the CPU knows nothing off screen, and needs a beat once it is on', !seen9 && !soon && cpuPick()===c9);
+      var dl0=true, dv={}, dinf=''; for(var z=0;z<STAGE_SCRIPTS.length;z++) for(var sd=1;sd<=60;sd++){ var D=stageDeal(z,sd*7919), sum=0, dr=0; D.forEach(function(e){ sum+=e[1]==='mo'?MO_BONUS:TARGETKINDS[e[1]].val; if(e[3]==='drive'){ dr++; if(e[0]!==FORMATIONS[z].t) dl0=false; } if(e[0]>LEVELS[z].clock-6) { dl0=false; dinf='late '+z+' '+e[0]; } });
+        if(sum!==stageFieldMax(z,0) || dr!==FORMATIONS[z].n) dl0=false; dv[z+JSON.stringify(D)]=1; }
+      ok('1230: 60 deals per zone: all different, same field points, the formation on its mark, everyone on before the horn', dl0 && Object.keys(dv).length===360, Object.keys(dv).length+' '+dinf);
+      var pk=true, mis=0; for(var z=0;z<STAGE_SCRIPTS.length;z++) for(var sd=0;sd<4;sd++){ var rz=simZone(z,-1); if(rz.off||rz.n<rz.all) mis++; for(var k in rz.peak) if(rz.peak[k]>STAGE_CAP[k]) pk=false; }
+      ok('1230: dealt zones hold the population caps, the ground band, and drop nobody', pk && !mis, 'misses '+mis);
+    }
     fresh(0); R.x=R.tx=W*0.6; R.y=R.ty=b.top+60; still(); var h0=(R.hp==null?100:R.hp), x0=R.x; shoot(R.x-30,R.y,600,0,'tracer','#fff'); stepN(3);
     ok('a hit stuns the CPU rival and costs it 34 (pre-1123), it stays on the field', R.hp===h0-34 && R.stun>0 && Math.abs(R.x-x0)<SAUCER_W() && typeof rivalDown==='undefined', h0+'->'+R.hp+' stun '+(+R.stun).toFixed(2));
     rivalScore=1000; R.lives=1; R.hp=10; R.invuln=0; R.stun=0; still(); shoot(R.x-30,R.y,600,0,'tracer','#fff'); stepN(3);
@@ -4478,7 +4589,7 @@ function runSelftest1123(){ var R0=[], A0=AUDIO_ON; AUDIO_ON=false;
     var vSeen={}; for(var sd=1;sd<=50;sd++){ runSeed=sd*7919; vSeen[pickVariant(0)+''+pickVariant(5)]=1; } runSeed=0;
     ok('variants mix across runs (Dairy x Outskirts combos seen in 50 seeds)', Object.keys(vSeen).length>=6, Object.keys(vSeen).length+' of 9');
     function simZone(z,v){ soloStage=true; twoP=false; defcon=false; GOD=true; lives=3; hp=maxHP; held={}; planting=false; runSeed=0;
-      var qs=location.search; startLevel(z); state='play'; scrVar=v; scrList=stageVariant(z,v); fieldMax=stageFieldMax(z,v); scrIdx=0; scrPend=[]; scrLog=[]; targets=[]; scriptStep();
+      var qs=location.search; startLevel(z); state='play'; if(v>=0){ scrVar=v; scrList=stageVariant(z,v); fieldMax=stageFieldMax(z,v); } scrIdx=0; scrPend=[]; scrLog=[]; targets=[]; scriptStep();
       if(R){ R.stun=1e9; R.x=R.tx=W*0.95; } var peak={}, off=0, bad='', b2=band(), dt2=1/30;
       while(stageClock>0.6 && state==='play'){ P.x=P.tx=W*0.5; P.y=P.ty=b2.top; if(R) R.stun=1e9; clock+=dt2; update(dt2);
         var cnt={}; for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c.gone||!c.script) continue;
@@ -4497,8 +4608,8 @@ function runSelftest1123(){ var R0=[], A0=AUDIO_ON; AUDIO_ON=false;
     ok('the spawn timeline is deterministic (same variant = same timeline)', detOK);
     ok('every script entry comes on within the zone clock (waits under the caps, never dropped)', allOK, capInfo.filter(function(x){return /MISSING/.test(x);}).join(' '));
     var _sh=shoot, shN=0; shoot=function(x,y,vx,vy,kind){ shN++; return _sh.apply(this,arguments); }; var spm=[];
-    for(var z=0;z<STAGE_SCRIPTS.length;z++){ soloStage=true; twoP=false; defcon=false; GOD=true; held={}; planting=false; startLevel(z); state='play'; if(R){ R.stun=1e9; R.x=R.tx=W*0.95; } shN=0; var bb=band(), T=0;
-      while(T<56 && state==='play'){ P.x=P.tx=W*0.5; P.y=P.ty=bb.top+40; meter=Math.min(T<28?70:95,meterCap()); if(R) R.stun=1e9; clock+=1/30; update(1/30); T+=1/30; } spm.push(+(shN/T*60).toFixed(1)); }   // half ORANGE, half RED (each zone's ceiling)
+    for(var z=0;z<STAGE_SCRIPTS.length;z++){ var ssum=0, reps=FAIR?6:1; for(var rp=0;rp<reps;rp++){ soloStage=true; twoP=false; defcon=false; GOD=true; held={}; planting=false; startLevel(z); state='play'; if(R){ R.stun=1e9; R.x=R.tx=W*0.95; } shN=0; var bb=band(), T=0;
+      while(T<56 && state==='play'){ P.x=P.tx=W*0.5; P.y=P.ty=bb.top+40; meter=Math.min(T<28?70:95,meterCap()); if(R) R.stun=1e9; clock+=1/30; update(1/30); T+=1/30; } ssum+=shN/T*60; } spm.push(+(ssum/reps).toFixed(1)); }   // half ORANGE, half RED (each zone's ceiling)
     shoot=_sh; GOD=false;
     var mono=true; for(var z=1;z<spm.length;z++) if(spm[z]<spm[z-1]*0.9) mono=false;
     ok('fire density (shots/min, ORANGE then RED) climbs zone by zone', mono, spm.join(' < '));
@@ -4573,9 +4684,9 @@ if(DEV){ window.__su1123=(function(){
       P.tx=clamp(P.tx+nx*spd*1.6,W*0.05,W*0.95); P.ty=clamp(P.ty+ny*spd*1.6,b.top,b.bot); return; }
     if(mode==='base'){ planting=false; bot.ph=(bot.ph||0)+dt; var wx=W*(0.5+0.30*Math.sin(bot.ph*1.9)), wy=b.top+(b.bot-b.top)*(0.55+0.35*Math.sin(bot.ph*1.3+1));   // a moving target: aimed fire (no lead) misses a weave
       P.tx+=clamp(wx-P.tx,-spd,spd); P.ty+=clamp(wy-P.ty,-spd,spd); return; }
-    var tg=bot.tgt; if(tg && (tg.gone||tg.hidden||(tg.owner===2&&tg.lock>0&&tg!==P.lock))) tg=bot.tgt=null;
+    var tg=bot.tgt; if(tg && (tg.gone||tg.hidden||(tg.owner===2&&tg.lock>0&&tg!==P.lock&&!(FAIR&&supOf(P))))) tg=bot.tgt=null;
     if(!tg){ var bs=1e9; for(var i=0;i<targets.length;i++){ var c=targets[i]; if(c.gone||c.hidden||c.protect||c.kind==='townie'||c.def.hazardGrab) continue;
-        if(c.owner===2 && c.lock>0) continue; var sc=Math.abs(c.x-P.x)-((c.isMo||c.isBoss||(c.def.val||0)>=2000)?W*0.4:0)-(c.def.repair&&hp<60?W*0.5:0);
+        if(!(FAIR&&supOf(P))) if(c.owner===2 && c.lock>0) continue; var sc=Math.abs(c.x-P.x)-((c.isMo||c.isBoss||(c.def.val||0)>=2000)?W*0.4:0)-(c.def.repair&&hp<60?W*0.5:0);
         if(sc<bs){ bs=sc; tg=c; } } bot.tgt=tg; }
     if(!tg){ planting=false; return; }
     var gy=clamp(tg.y-H*0.17,b.top,b.bot), dx=tg.x-P.x;
@@ -4588,7 +4699,7 @@ if(DEV){ window.__su1123=(function(){
       st.src[k]=(st.src[k]||0)+1; } return _hitP.apply(this,arguments); };
   function run(o){ o=o||{}; var sk=BOTSK[o.policy||'average']||BOTSK.average, conts=o.conts==null?3:o.conts, A0=AUDIO_ON; AUDIO_ON=false;
     st={ clear:false, segs:0, maxSeg:0, playT:0, cardT:0, hits:0, deaths:0, deathSeg:[], contsUsed:0, warbles:0, steals:0, knocked:0, contests:0,
-         segHits:{}, segDeaths:{}, segTime:{}, src:{}, rHits:0, rDeaths:0, rConts:0, rStuck:0, rRespawnBad:0, segT:{}, red:[], run:[], stageUps:[], end:'' };
+         segHits:{}, segDeaths:{}, segTime:{}, src:{}, rHits:0, rDeaths:0, rConts:0, rStuck:0, rRespawnBad:0, segT:{}, red:[], run:[], stageUps:[], end:'', beam:JSON.parse(JSON.stringify(BEAMN)) };
     twoP=false; defconArmed=false; GOD=false; soloStage=false; startCampaign(); bot.tgt=null;
     var ticks=0, MAXT=o.maxTicks||200000, lastHp=hp, lastLives=lives, hold=null, rl=R?R.lives:0, rh=R?R.hp:0, lastStg=-1, lastRun=false, rStill=0, segStart=0, lastSeg=segIdx, rPrev=null;
     var dt=1/60;
@@ -4621,6 +4732,7 @@ if(DEV){ window.__su1123=(function(){
       if(segIdx>st.maxSeg) st.maxSeg=segIdx;
     }
     if(ticks>=MAXT) st.end='cap';
+    for(var bk in st.beam) st.beam[bk]=BEAMN[bk]-st.beam[bk];
     st.playT=+st.playT.toFixed(1); st.score=score; st.rivalScore=rivalScore; st.maxSeg=segIdx; st.ticks=ticks;
     AUDIO_ON=A0; state='select'; return JSON.stringify(st); }
   // zone({z, policy, lives, seed}) — ONE campaign zone, solo, a fixed number of ships (1 = single-life clear). Returns clear, deaths,
@@ -4638,6 +4750,32 @@ if(DEV){ window.__su1123=(function(){
       fieldMax:(typeof fieldMax!=='undefined')?fieldMax:null, fieldYou:(typeof fieldYou!=='undefined')?fieldYou:null, fieldRival:(typeof fieldRival!=='undefined')?fieldRival:null,
       popMax:(typeof popPeak!=='undefined')?popPeak:null, src:st.src, variant:(typeof scrVar!=='undefined')?scrVar:null, tl:(typeof scrLog!=='undefined')?scrLog.map(function(e){return e[1]+'@'+e[2];}):[] };
     AUDIO_ON=A0; state='select'; soloStage=false; return JSON.stringify(out); }
+  // beam30({z,seed,policy,ram}) — ONE zone vs the CPU for tools/beam_battery_1230.mjs: who gets contested catches, takes mid-lift, bonks, and how
+  //   far the CPU flies toward things nobody can see yet. The bot plays by the eyes rule too (nothing off screen, CPU_REACT late).
+  //   duel30: one cow, one ship already lifting for `lead` s, the other lights up on it. Works on both rule sets (?rules=old).
+  function beam30(o){ var sk=BOTSK[o.policy||'average'], A0=AUDIO_ON, m={ both:0, bothP:0, bothR:0, tookP:0, tookR:0, offMs:0, offPx:0, px:0, early:0 }, ids=[], ab0=abduct, dt=1/60, tk=0; AUDIO_ON=false;
+    st={ src:{}, warbles:0 }; twoP=false; defcon=!!o.defcon; GOD=false; NOCARD=true; soloStage=true; score=0; rivalScore=0; hp=maxHP; lives=99; superT=superR=0; briskN=briskR=0; held={}; planting=false; bot.tgt=null; runSeed=o.seed||0; startLevel(o.z||0);
+    var B0=JSON.stringify(BEAMN); B0=JSON.parse(B0);
+    abduct=function(c,w){ if(c._both){ m.both++; if(w===2) m.bothR++; else m.bothP++; } return ab0.apply(this,arguments); };
+    while(state==='play' && tk++<60*400){
+      if(!FAIR) cpuSee(targets,dt);
+      var hid=[]; for(var i=0;i<targets.length;i++) if(!(targets[i].seenT>=CPU_REACT) && !targets[i].hidden && !targets[i].gone){ targets[i].hidden=true; hid.push(targets[i]); }
+      var rh=beamHolds(R); if(o.ram && rh && P.stun<=0 && Math.abs(R.x-P.x)<W*0.3){ planting=false; var sp=sk.speed*W*dt; P.tx+=clamp(R.x-P.tx,-sp,sp); P.ty+=clamp(R.y-P.ty,-sp,sp); } else step(dt,sk);
+      for(var i=0;i<hid.length;i++) hid[i].hidden=false;
+      var a=P.lock, b=R.lock, la=a&&beamHolds(P), lb=beamHolds(R), rx=R.x, w=R.want, vis=!w||(w.x>0&&w.x<W), late=w&&vis&&!(w.seenT>=CPU_REACT);
+      if(beamLit(P)&&beamLit(R)) for(var i=0;i<targets.length;i++){ var c=targets[i]; if(!c.gone&&!c.hidden&&Math.abs(c.x-P.x)<W*BEAM_GRAB&&Math.abs(c.x-R.x)<W*BEAM_GRAB) c._both=1; }
+      clock+=dt; update(dt); var d=Math.abs(R.x-rx); m.px+=d; if(!vis&&R.stun<=0){ m.offMs+=dt; m.offPx+=d; } else if(late) m.early+=d;
+      if(la && a.owner===2 && P.stun<=0+STEAL_STUN) m.tookP++; if(lb && b.owner===1) m.tookR++; }
+    abduct=ab0; for(var k in BEAMN) m[k]=BEAMN[k]-B0[k];
+    m.you=fieldYou; m.riv=fieldRival; m.max=fieldMax; m.win=fieldYou>fieldRival?1:fieldYou<fieldRival?0:0.5; m.score=score; m.rscore=rivalScore; m.pop=popPeak; m.lost=99-lives; for(var k in m) m[k]=+(+m[k]).toFixed(2);
+    AUDIO_ON=A0; state='select'; soloStage=false; NOCARD=false; defcon=false; return JSON.stringify(m); }
+  function duel30(o){ var A0=AUDIO_ON, dt=1/60, b=band(), first=o.first||1, k=0, own=0, ab0=abduct; AUDIO_ON=false; NOCARD=true; twoP=false; defcon=false; soloStage=true; superT=superR=0; briskN=briskR=0; startLevel(0);
+    targets=[]; jets=[]; shots=[]; fx=[]; jetTimer=1e9; truck=null; scrIdx=1e9; scrPend=[]; porchT=1e9; stageClock=levelLen=99;
+    var c={ kind:'cow', def:{val:100,sprites:['cow'],wander:0,lock:1.0,meter:4}, sprite:'cow', x:W*0.5, y:groundY(), vx:0,vy:0, dir:1, lock:0, lifting:false, gone:false, fireCd:9, isMo:false, zd:0, respawn:1e9, seenT:9 }; targets.push(c);
+    P.x=P.tx=W*0.5-W*0.032; R.x=R.tx=W*0.5+W*0.032; P.y=P.ty=R.y=R.ty=b.top+H*0.2; R.y=R.ty=P.y+H*0.10*(o.dy||0); R.warbleCd=clock+999; planting=false; abduct=function(q,w){ own=w; q.gone=true; q.respawn=1e9; };
+    if(o.sup===1) superT=99; if(o.sup===2) superR=99;
+    for(;k<60*12 && !own;k++){ var tt=k*dt; planting=(first===1||tt>=o.lead)&&P.stun<=0; if(first===1&&tt<o.lead) R.stun=0.02; clock+=dt; update(dt); }
+    abduct=ab0; planting=false; superT=superR=0; AUDIO_ON=A0; NOCARD=false; soloStage=false; state='select'; return JSON.stringify({win:own, t:+(k*dt).toFixed(2)}); }
   function ft(z,o){ var old={}; for(var k in o){ old[k]=FIRE_TABLE[z][k]; FIRE_TABLE[z][k]=o[k]; } return JSON.stringify(old); }
   function dl(z,o){ var old=DAVE_LV[z]; DAVE_LV[z]=o; return JSON.stringify(old); }
   // pose (review shots): play zone z for t seconds under GOD (bot policy, or parked high), meter pinned if asked; leaves the frame live.
@@ -4683,7 +4821,7 @@ if(DEV){ window.__su1123=(function(){
   function bkStage(z){ duelSetup(z||1); var S=sz(); targets=[]; function mkb(x){ var c={ kind:'brisket', def:TARGETKINDS.brisket, sprite:'brisket', x:x, y:groundY(), vx:0,vy:0, dir:1, lock:0, lifting:false, gone:false, fireCd:9, isMo:false, zd:0, respawn:1e9 }; targets.push(c); return c; }
     var a=mkb(W*0.30), b=mkb(W*0.62); P.x=P.tx=b.x; R.x=R.tx=W*0.95; R.stun=1e9; planting=true; window.__bkT=[a,b]; return true; }
   function bkRects(){ var S=sz(); return (window.__bkT||[]).map(function(c){ return { x:c.x, y:c.y, lock:c.lock, h:S.cow, lifting:!!c.lifting }; }); }
-  return { bkStage:bkStage, bkRects:bkRects, run:run, zone:zone, ft:ft, dl:dl, pose:pose, duelSetup:duelSetup, duelProbe:duelProbe, duelEnd:duelEnd };
+  return { bkStage:bkStage, bkRects:bkRects, beam30:beam30, duel30:duel30, run:run, zone:zone, ft:ft, dl:dl, pose:pose, duelSetup:duelSetup, duelProbe:duelProbe, duelEnd:duelEnd };
 })(); }
 
 // GUNPOWDER BATTERY (dev-only, ?dev): window.__gp.battery({policies,runs}) plays the whole mission headless under each
@@ -4796,7 +4934,7 @@ if(window.parent && window.parent!==window){
         else if(d.b==='warble' && clock>R.warbleCd){ R.warbleU=clock+0.60; R.warbleCd=clock+2.0; planting2=false; sfx('warble',0.6); }
       } else {
         if(!P) return;
-        if(d.b==='beam'){ if(d.on){ if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } } else planting=false; }
+        if(d.b==='beam'){ if(d.on){ if(P && P.cut>0) P.re=true; else if(!planting){ planting=true; if(mode!=='base') sfx('beam',0.45); } } else { planting=false; if(P) P.re=false; } }
         else if(d.b==='warble' && clock>P.warbleCd){ P.warbleU=clock+0.60; P.warbleCd=clock+2.0; planting=false; sfx('warble',0.7); }
       }
     }catch(e2){}
